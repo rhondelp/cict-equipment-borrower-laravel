@@ -213,13 +213,13 @@
                                     <p class="mt-1 text-sm leading-relaxed text-neutral-600 text-pretty">{{ $item['detail'] }}</p>
                                 </div>
 
-                                <div class="shrink-0">
+                                <div class="max-w-full shrink-0">
                                     @if($item['kind'] === 'pending' && ! empty($item['batch']))
                                         <div class="space-y-2" data-request-batch="{{ $item['batch'] }}">
                                             <ul class="space-y-1.5">
                                                 @foreach($item['lines'] as $line)
-                                                    <li class="flex items-center justify-end gap-2 text-sm" data-request-line>
-                                                        <span class="mr-1 text-neutral-800">{{ $line->equipment->equipment_name ?? 'Equipment' }} ×{{ $line->quantity }}</span>
+                                                    <li class="flex flex-wrap items-center justify-end text-sm gap-x-2 gap-y-1" data-request-line>
+                                                        <span class="w-full text-right sm:w-auto sm:mr-1 text-neutral-800">{{ $line->equipment->equipment_name ?? 'Equipment' }} ×{{ $line->quantity }}</span>
                                                         <button type="button"
                                                                 class="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
                                                                 data-request-edit

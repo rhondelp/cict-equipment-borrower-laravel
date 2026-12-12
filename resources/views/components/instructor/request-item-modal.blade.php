@@ -26,10 +26,14 @@
                             ->groupBy(fn ($item) => $item->category ?? '')
                             ->sortBy(fn ($items, $category) => $category === '' ? [1, ''] : [0, mb_strtolower($category)]);
                         $showHeadings = $groups->count() > 1 || $groups->keys()->first() !== '';
+                        $pickerCategories = $equipments->pluck('category')->filter()->unique()->sortBy(fn ($category) => mb_strtolower($category))->values();
+                        $pickerLocations = $equipments->pluck('location')->filter()->unique('id')->sortBy('name')->values();
                     @endphp
-                    <div class="flex flex-col gap-2 mt-2 overflow-y-auto max-h-72">
+                    <div data-picker class="mt-2 space-y-2">
+                    <x-ui.picker-filters id="request-picker" :categories="$pickerCategories" :locations="$pickerLocations" />
+                    <div class="flex flex-col gap-2 overflow-y-auto max-h-72" data-picker-list>
                         @forelse ($groups as $category => $items)
-                            <div class="flex flex-col gap-2" @if($showHeadings) role="group" aria-labelledby="request-group-{{ $loop->index }}" @endif data-request-group>
+                            <div class="flex flex-col gap-2" @if($showHeadings) role="group" aria-labelledby="request-group-{{ $loop->index }}" @endif data-request-group data-picker-group>
                                 @if($showHeadings)
                                     <p id="request-group-{{ $loop->index }}"
                                        class="sticky top-0 z-10 pt-1 pb-0.5 text-xs font-semibold tracking-widest uppercase bg-white text-neutral-600 {{ $loop->first ? '' : 'mt-2' }}">
@@ -41,7 +45,10 @@
                                         $none = $item->available_quantity < 1;
                                         $oldQty = old('items.'.$item->id);
                                     @endphp
-                                    <div data-request-item="{{ $item->id }}" class="rounded-lg border transition {{ $none ? 'border-neutral-200 bg-neutral-50' : 'border-neutral-300 has-[:checked]:border-primary-400 has-[:checked]:bg-primary-50' }} @error('items.'.$item->id) !border-danger-400 @enderror">
+                                    <div data-request-item="{{ $item->id }}" data-picker-row
+                                         data-name="{{ $item->equipment_name }}" data-brand="{{ $item->brand }}" data-model="{{ $item->model }}"
+                                         data-category="{{ $item->category }}" data-location="{{ $item->location_id }}" data-available="{{ $item->available_quantity }}"
+                                         class="rounded-lg border transition {{ $none ? 'border-neutral-200 bg-neutral-50' : 'border-neutral-300 has-[:checked]:border-primary-400 has-[:checked]:bg-primary-50' }} @error('items.'.$item->id) !border-danger-400 @enderror">
                                         <label class="flex items-center gap-3 px-3 py-2.5 {{ $none ? 'cursor-not-allowed' : 'cursor-pointer' }}">
                                             <input type="checkbox" value="{{ $item->id }}" @disabled($none) @checked($oldQty !== null && ! $none)
                                                    data-available="{{ $item->available_quantity }}"
@@ -50,7 +57,7 @@
                                                    data-loan-note="{{ $item->borrowerReturnNote() }}"
                                                    class="w-4 h-4 shrink-0 accent-primary-600 request-equipment">
                                             <span class="flex-1 min-w-0">
-                                                <span class="block text-base {{ $none ? 'text-neutral-500' : 'text-neutral-900' }}">{{ $item->equipment_name }}</span>
+                                                <span data-picker-label class="block text-base {{ $none ? 'text-neutral-500' : 'text-neutral-900' }}">{{ $item->equipment_name }}</span>
                                                 @if($item->brandModel())
                                                     <span class="block text-sm text-neutral-600" data-request-brand-model>{{ $item->brandModel() }}</span>
                                                 @endif
@@ -92,6 +99,14 @@
                         @empty
                             <p class="px-3 py-4 text-base text-neutral-600">There is no equipment on the shelf right now.</p>
                         @endforelse
+                    </div>
+                    <div data-picker-empty hidden class="px-3 py-6 text-center border border-dashed rounded-lg border-neutral-300">
+                        <p class="text-base text-neutral-700">No items match <span data-picker-term class="font-semibold"></span></p>
+                        <button type="button" data-picker-reset
+                                class="mt-2 inline-flex min-h-[40px] items-center gap-2 rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50">
+                            <i class="text-sm fas fa-filter-circle-xmark" aria-hidden="true"></i> Clear filters
+                        </button>
+                    </div>
                     </div>
 
                     <p data-request-loan-note class="items-center hidden gap-2 px-3 py-2 mt-2 text-base font-medium rounded-lg bg-neutral-50 text-neutral-800">

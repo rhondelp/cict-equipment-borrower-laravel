@@ -383,12 +383,156 @@ export function initRemoveDialogs() {
   });
 }
 
+/* ---------------------------------------------------------- item pickers */
+
+/**
+ * Search + drop-down filtering for a [data-picker] list of [data-picker-row]s
+ * (data-name, data-brand, data-model, data-category, data-location,
+ * data-available). Rows are only hidden, never unchecked, so a ticked item
+ * filtered out of view is still submitted.
+ */
+const pickerWords = (text) => text.toLowerCase().split(/\s+/).filter(Boolean);
+const isShown = (el) => el.style.display !== 'none';
+
+function highlightLabel(label, words) {
+  if (label.dataset.pickerText === undefined) label.dataset.pickerText = label.textContent;
+  const text = label.dataset.pickerText;
+  const lower = text.toLowerCase();
+  const marked = new Array(text.length).fill(false);
+  words.forEach((word) => {
+    for (let at = lower.indexOf(word); at !== -1; at = lower.indexOf(word, at + word.length)) {
+      marked.fill(true, at, at + word.length);
+    }
+  });
+
+  label.replaceChildren();
+  for (let start = 0; start < text.length;) {
+    let end = start;
+    while (end < text.length && marked[end] === marked[start]) end++;
+    const chunk = text.slice(start, end);
+    if (marked[start]) {
+      const mark = document.createElement('mark');
+      mark.className = 'rounded bg-warning-100 px-0.5 text-inherit';
+      mark.textContent = chunk;
+      label.appendChild(mark);
+    } else {
+      label.appendChild(document.createTextNode(chunk));
+    }
+    start = end;
+  }
+}
+
+function applyPicker(picker) {
+  const search = picker.querySelector('[data-picker-search]');
+  const words = pickerWords(search.value);
+  const category = picker.querySelector('[data-picker-category]')?.value || '';
+  const location = picker.querySelector('[data-picker-location]')?.value || '';
+  const availableOnly = picker.querySelector('[data-picker-show]')?.value === 'available';
+  const rows = Array.from(picker.querySelectorAll('[data-picker-row]'));
+  let visible = 0;
+
+  rows.forEach((row) => {
+    const haystack = [row.dataset.name, row.dataset.brand, row.dataset.model, row.dataset.category].join(' ').toLowerCase();
+    const show = words.every((word) => haystack.includes(word))
+      && (!category || row.dataset.category === category)
+      && (!location || row.dataset.location === location)
+      && (!availableOnly || Number(row.dataset.available) > 0);
+    row.style.display = show ? '' : 'none';
+    if (show) visible++;
+    const label = row.querySelector('[data-picker-label]');
+    if (label) highlightLabel(label, words);
+  });
+
+  picker.querySelectorAll('[data-picker-group]').forEach((group) => {
+    group.style.display = Array.from(group.querySelectorAll('[data-picker-row]')).some(isShown) ? '' : 'none';
+  });
+
+  const count = picker.querySelector('[data-picker-count]');
+  if (count) count.textContent = `${visible} of ${rows.length} ${rows.length === 1 ? 'item' : 'items'}`;
+  picker.querySelector('[data-picker-search-clear]').style.display = search.value === '' ? 'none' : '';
+
+  const empty = picker.querySelector('[data-picker-empty]');
+  if (empty) {
+    empty.hidden = visible > 0 || rows.length === 0;
+    empty.querySelector('[data-picker-term]').textContent = search.value.trim() ? `‘${search.value.trim()}’` : 'these filters';
+  }
+}
+
+function pickerBoxes(picker) {
+  return Array.from(picker.querySelectorAll('[data-picker-row]'))
+    .filter(isShown)
+    .map((row) => row.querySelector('input[type="checkbox"]:not(:disabled)'))
+    .filter(Boolean);
+}
+
+export function initPickers() {
+  document.querySelectorAll('[data-picker]').forEach((picker) => {
+    const search = picker.querySelector('[data-picker-search]');
+    if (!search) return;
+
+    picker.addEventListener('input', (event) => {
+      if (event.target.closest('[data-picker-filters]')) applyPicker(picker);
+    });
+    picker.addEventListener('change', (event) => {
+      if (event.target.closest('[data-picker-filters]')) applyPicker(picker);
+    });
+
+    picker.addEventListener('click', (event) => {
+      if (event.target.closest('[data-picker-search-clear]')) {
+        search.value = '';
+        applyPicker(picker);
+        search.focus();
+      } else if (event.target.closest('[data-picker-reset]')) {
+        search.value = '';
+        picker.querySelectorAll('[data-picker-filters] select').forEach((select) => { select.selectedIndex = 0; });
+        applyPicker(picker);
+        search.focus();
+      }
+    });
+
+    search.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown') {
+        const first = pickerBoxes(picker)[0];
+        if (first) { event.preventDefault(); first.focus(); }
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+      } else if (event.key === 'Escape' && search.value !== '') {
+        // Clear first; a second Esc on an empty box closes the dialog as usual.
+        event.preventDefault();
+        event.stopPropagation();
+        search.value = '';
+        applyPicker(picker);
+      }
+    });
+
+    picker.querySelector('[data-picker-list]')?.addEventListener('keydown', (event) => {
+      const box = event.target.closest('input[type="checkbox"]');
+      if (!box) return;
+      const boxes = pickerBoxes(picker);
+      const at = boxes.indexOf(box);
+      if (event.key === 'ArrowDown' && at < boxes.length - 1) {
+        event.preventDefault();
+        boxes[at + 1].focus();
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        (at > 0 ? boxes[at - 1] : search).focus();
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        box.click();
+      }
+    });
+
+    applyPicker(picker);
+  });
+}
+
 /* ------------------------------------------------------------------- boot */
 
 function boot() {
   initListFilters();
   initModals();
   initRemoveDialogs();
+  initPickers();
 }
 
 if (typeof document !== 'undefined') {
