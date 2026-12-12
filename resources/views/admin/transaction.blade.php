@@ -160,6 +160,7 @@
                                                 data-items="{{ json_encode($openRows->map(fn ($tx) => [
                                                     'id' => $tx->id,
                                                     'label' => ($tx->equipment->equipment_name ?? 'Equipment').($tx->quantity > 1 ? ' ×'.$tx->quantity : ''),
+                                                    'expected' => $tx->releasedList() ? 'Expected back: '.implode(', ', $tx->releasedList()) : null,
                                                     'late' => $tx->isOverdue() ? $tx->timingLabel() : null,
                                                 ])->values()) }}"
                                                 class="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-success-200 bg-success-50 px-4 py-2 text-sm font-semibold text-success-700 hover:bg-success-100">
@@ -322,6 +323,8 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!wrap || !qty) return;
             wrap.classList.toggle('hidden', !checkbox.checked);
             qty.disabled = !checkbox.checked;
+            const released = row.querySelector('[data-released-field]');
+            if (released) released.disabled = !checkbox.checked;
             if (checkbox.checked && !qty.value) qty.value = 1;
         }
 
@@ -619,6 +622,9 @@ document.addEventListener('DOMContentLoaded', function () {
             timing.textContent = trigger.dataset.timing || '';
             timing.classList.toggle('text-danger-700', trigger.dataset.late === '1');
             timing.classList.toggle('text-neutral-600', trigger.dataset.late !== '1');
+            const expected = modal.querySelector('[data-checkin-expected]');
+            expected.hidden = !trigger.dataset.expected;
+            expected.textContent = trigger.dataset.expected || '';
             remarks.value = '';
             checkinForm.querySelector('[data-condition="Good"]').click();
             window.appUI.openModal('checkin-modal');

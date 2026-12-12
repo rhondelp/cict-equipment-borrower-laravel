@@ -9,7 +9,7 @@ use Illuminate\Support\Carbon;
 
 class BorrowTransaction extends Model
 {
-    protected $fillable = ['user_id', 'equipment_id', 'borrow_date', 'return_date', 'quantity', 'purpose', 'status', 'remarks', 'class_schedule_id', 'voided_at', 'void_reason', 'timed', 'location_id', 'batch_code'];
+    protected $fillable = ['user_id', 'equipment_id', 'borrow_date', 'return_date', 'quantity', 'purpose', 'status', 'remarks', 'class_schedule_id', 'voided_at', 'void_reason', 'timed', 'location_id', 'batch_code', 'released_units'];
 
     protected function casts(): array
     {
@@ -173,6 +173,31 @@ class BorrowTransaction extends Model
         }
 
         return (int) now()->startOfDay()->diffInDays($this->return_date->copy()->startOfDay(), false);
+    }
+
+    // Serial/property numbers typed one per line or comma-separated; stored one per line, blanks and repeats dropped.
+    public static function parseUnits(?string $raw): ?string
+    {
+        $units = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\r\n,]+/u', (string) $raw)), fn ($unit) => $unit !== '')));
+
+        return $units === [] ? null : implode("\n", $units);
+    }
+
+    public function releasedList(): array
+    {
+        return Equipment::lines($this->released_units);
+    }
+
+    // Warns (never blocks) when an item with serials on record is released with a different number of units noted.
+    public function releasedMismatchNote(): string
+    {
+        $noted = count($this->releasedList());
+        if ($noted === 0 || ! $this->equipment || $this->equipment->serialList() === [] || $noted === (int) $this->quantity) {
+            return '';
+        }
+
+        return ' Note: '.$noted.' '.str('unit')->plural($noted).' noted for '.$this->quantity.' '.$this->equipment->unit
+            .' of '.$this->equipment->equipment_name.' — check the list.';
     }
 
     public function bookingKey(): string

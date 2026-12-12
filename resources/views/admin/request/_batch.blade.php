@@ -42,7 +42,8 @@
                     data-summary="All {{ $group->count() }} items · {{ $who }}">
                 <i class="text-sm fas fa-times" aria-hidden="true"></i> Decline all
             </button>
-            <form method="POST" action="{{ route('admin.request.batch.approve') }}" class="js-approve-form">
+            <form method="POST" action="{{ route('admin.request.batch.approve') }}" class="js-approve-form" id="approve-all-{{ $code }}"
+                  data-confirm-lines="{{ json_encode($group->map(fn ($line) => ['id' => $line->id, 'text' => $line->approvalLine()])->values()) }}">
                 @csrf
                 <input type="hidden" name="batch_code" value="{{ $code }}">
                 <button type="submit"
@@ -63,7 +64,8 @@
                 $retired = $equipment?->isRetired() ?? false;
                 $label = ($equipment->equipment_name ?? 'Deleted equipment').' ×'.$line->quantity;
             @endphp
-            <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-batch-line="{{ $line->id }}">
+            <li class="px-4 py-3 space-y-3" data-batch-line="{{ $line->id }}">
+                <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="min-w-0">
                     <p class="text-sm font-semibold text-neutral-900">
                         {{ $equipment->equipment_name ?? 'Deleted equipment' }}
@@ -88,20 +90,28 @@
                             aria-label="Decline {{ $label }}">
                         <i class="text-xs fas fa-times" aria-hidden="true"></i> Decline
                     </button>
-                    <form method="POST" action="{{ route('admin.request.approve') }}" class="js-approve-form">
+                    <form method="POST" action="{{ route('admin.request.approve') }}" class="js-approve-form"
+                          data-confirm-lines="{{ json_encode([['id' => $line->id, 'text' => $line->approvalLine()]]) }}">
                         @csrf
                         <input type="hidden" name="id" value="{{ $line->id }}">
+                        <input type="hidden" name="released_units" data-copy-released="{{ $line->id }}">
                         <button type="submit" @disabled(! $fillable) aria-label="Approve {{ $label }}"
                                 class="inline-flex min-h-[36px] items-center gap-1.5 rounded-md bg-primary-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:bg-neutral-300">
                             <i class="text-xs fas fa-check" aria-hidden="true"></i> {{ $fillable ? 'Approve' : ($retired ? 'Retired' : "Can't fill") }}
                         </button>
                     </form>
                 </div>
+                </div>
+                @if($equipment)
+                    @include('admin.request._line_details', ['line' => $line, 'context' => $context])
+                    <x-admin.released-units-field :item="$equipment" name="released[{{ $line->id }}]" id="released-{{ $line->id }}"
+                                                  form="approve-all-{{ $code }}" :quantity="$line->quantity" :line-id="$line->id" />
+                @endif
             </li>
         @endforeach
     </ul>
 
-    <p class="px-5 py-3 mt-3 text-sm border-t text-neutral-700 border-neutral-100 text-pretty">
-        {{ $first->remarks ?: 'No reason given for the request.' }}
+    <p class="px-5 py-3 mt-3 text-base border-t text-neutral-800 border-neutral-100 text-pretty">
+        <span class="font-medium text-neutral-600">Purpose:</span> {{ $first->remarks ?: 'No reason given for the request.' }}
     </p>
 </article>

@@ -173,6 +173,31 @@ class Equipment extends Model
         }
     }
 
+    // The borrow an approval creates for this item, by borrow type. The request page previews the same values.
+    public function approvalSchedule(): array
+    {
+        return match ($this->loan_type) {
+            self::LOAN_TIME_LIMITED => [
+                'borrow_date' => now(),
+                'return_date' => now()->addMinutes((int) config('office.time_limited_minutes', 60)),
+                'timed' => true,
+                'status' => 'Borrowed',
+            ],
+            self::LOAN_NON_RETURNABLE => [
+                'borrow_date' => today(),
+                'return_date' => null,
+                'timed' => false,
+                'status' => 'Issued',
+            ],
+            default => [
+                'borrow_date' => today(),
+                'return_date' => today()->addDays((int) config('office.loan_days', 1)),
+                'timed' => false,
+                'status' => 'Borrowed',
+            ],
+        };
+    }
+
     public function brandModel(): ?string
     {
         return trim($this->brand.' '.$this->model) ?: null;

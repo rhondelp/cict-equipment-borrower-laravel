@@ -115,7 +115,7 @@ class ItemRequestController extends Controller
         $isApprove = $request->route()->getName() === 'admin.request.approve';
         $isDecline = $request->route()->getName() === 'admin.request.decline';
 
-        $rules = ['id' => 'required|exists:item_requests,id'];
+        $rules = ['id' => 'required|exists:item_requests,id', 'released_units' => 'nullable|string|max:2000'];
         if ($isDecline) {
             $rules['reason'] = 'required|string|min:5|max:500';
         }
@@ -132,7 +132,7 @@ class ItemRequestController extends Controller
 
         if ($isApprove) {
             try {
-                [$loan, $closedItem] = DB::transaction(fn () => $this->approveRequest($itemRequest));
+                [$loan, $closedItem] = DB::transaction(fn () => $this->approveRequest($itemRequest, $validated['released_units'] ?? null));
             } catch (ValidationException $e) {
                 return back()->withErrors($e->errors())->withInput();
             }
@@ -142,12 +142,12 @@ class ItemRequestController extends Controller
 
             if ($loan->status === 'Issued') {
                 return back()->with('success', 'Approved — '.$what.' issued to '.$who.', not expected back.'
-                    .($closedItem ? $loan->equipment->closedNotice() : ''));
+                    .$loan->releasedMismatchNote().($closedItem ? $loan->equipment->closedNotice() : ''));
             }
 
             $due = $loan->timed ? $loan->return_date->format('g:i A') : $loan->return_date->format('M j');
 
-            return back()->with('success', 'Approved — '.$what.' is now out with '.$who.', due '.$due.'.');
+            return back()->with('success', 'Approved — '.$what.' is now out with '.$who.', due '.$due.'.'.$loan->releasedMismatchNote());
         }
 
         if ($isDecline) {
@@ -367,7 +367,7 @@ class ItemRequestController extends Controller
     }
 
     // Runs inside the caller's transaction; throws ValidationException when the line cannot be filled.
-    private function approveRequest(ItemRequest $itemRequest): array
+    private function approveRequest(ItemRequest $itemRequest, ?string $released = null): array
     {
         if (! $itemRequest->isPending()) {
             throw ValidationException::withMessages(['quantity' => 'This request was already '.strtolower($itemRequest->status).'.']);
@@ -389,26 +389,7 @@ class ItemRequestController extends Controller
         $itemRequest->decided_by = Auth::id();
         $itemRequest->save();
 
-        $schedule = match ($equipment->loan_type) {
-            Equipment::LOAN_TIME_LIMITED => [
-                'borrow_date' => now(),
-                'return_date' => now()->addMinutes((int) config('office.time_limited_minutes', 60)),
-                'timed' => true,
-                'status' => 'Borrowed',
-            ],
-            Equipment::LOAN_NON_RETURNABLE => [
-                'borrow_date' => Carbon::today(),
-                'return_date' => null,
-                'timed' => false,
-                'status' => 'Issued',
-            ],
-            default => [
-                'borrow_date' => Carbon::today(),
-                'return_date' => Carbon::today()->addDays((int) config('office.loan_days', 1)),
-                'timed' => false,
-                'status' => 'Borrowed',
-            ],
-        };
+        $schedule = $equipment->approvalSchedule();
 
         $loan = BorrowTransaction::create($schedule + [
             'user_id' => $itemRequest->user_id,
@@ -418,6 +399,7 @@ class ItemRequestController extends Controller
             'remarks' => $itemRequest->remarks,
             'class_schedule_id' => null,
             'batch_code' => $itemRequest->batch_code,
+            'released_units' => BorrowTransaction::parseUnits($released),
         ]);
         $loan->setRelation('equipment', $equipment);
         $loan->setRelation('user', $itemRequest->user);
@@ -462,10 +444,16 @@ class ItemRequestController extends Controller
 
     public function approveBatch(Request $request)
     {
-        $code = $request->validate(['batch_code' => 'required|string|max:20'])['batch_code'];
+        $validated = $request->validate([
+            'batch_code' => 'required|string|max:20',
+            'released' => 'nullable|array',
+            'released.*' => 'nullable|string|max:2000',
+        ]);
+        $code = $validated['batch_code'];
+        $released = $validated['released'] ?? [];
 
         try {
-            $result = DB::transaction(function () use ($code) {
+            $result = DB::transaction(function () use ($code, $released) {
                 $lines = ItemRequest::with(['equipment', 'user'])
                     ->where('batch_code', $code)
                     ->where('status', 'Pending')
@@ -480,13 +468,13 @@ class ItemRequestController extends Controller
                 $notices = '';
                 foreach ($lines as $line) {
                     try {
-                        [$loan, $closed] = $this->approveRequest($line);
+                        [$loan, $closed] = $this->approveRequest($line, $released[$line->id] ?? null);
                     } catch (ValidationException $e) {
                         throw ValidationException::withMessages(['batch' => 'Nothing was approved — '
                             .($line->equipment->equipment_name ?? 'an item').' ×'.$line->quantity.': '
                             .collect($e->errors())->flatten()->first()]);
                     }
-                    $notices .= $closed ? $loan->equipment->closedNotice() : '';
+                    $notices .= $loan->releasedMismatchNote().($closed ? $loan->equipment->closedNotice() : '');
                 }
 
                 return [$lines, $notices];

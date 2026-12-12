@@ -46,6 +46,11 @@
                     <x-admin.replacement-links :item="$tx->equipment" class="ml-1" />
                 </p>
                 <p class="text-sm truncate text-neutral-600">{{ $tx->user->name ?? 'Deleted user' }}</p>
+                @if($tx->releasedList())
+                    <p class="text-sm text-neutral-700" data-released-units>
+                        Units released: <span class="font-mono">{{ implode(', ', $tx->releasedList()) }}</span>
+                    </p>
+                @endif
             </div>
         </div>
 
@@ -80,7 +85,8 @@
                         data-id="{{ $tx->id }}"
                         data-summary="{{ ($tx->equipment->equipment_name ?? 'Equipment').($tx->quantity > 1 ? ' ×'.$tx->quantity : '').' · '.($tx->user->name ?? 'Deleted user') }}"
                         data-timing="{{ $tx->isOverdue() ? $tx->timingLabel().' — due '.$dueLabel : 'Due '.($dueLabel ?? '—').' · on time' }}"
-                        data-late="{{ $tx->isOverdue() ? '1' : '0' }}">
+                        data-late="{{ $tx->isOverdue() ? '1' : '0' }}"
+        data-expected="{{ $tx->releasedList() ? 'Expected back: '.implode(', ', $tx->releasedList()) : '' }}">
                     <i class="text-base fas fa-check" aria-hidden="true"></i>
                 </button>
             @endif

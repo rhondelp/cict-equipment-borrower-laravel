@@ -108,6 +108,7 @@
                         {{ $loan->equipment->equipment_name ?? '—' }} × {{ $loan->quantity }} <span class="ref">#{{ $loan->id }}</span>
                         @if($loan->equipment?->brandModel())<br><span class="ref">{{ $loan->equipment->brandModel() }}</span>@endif
                         @if($loan->location)<br><span class="ref" data-slip-location>{{ $loan->location->name }}</span>@endif
+                        @if($loan->releasedList())<br><span class="ref" data-slip-units>Units: {{ implode(', ', $loan->releasedList()) }}</span>@endif
                         @if(! $loop->last)<br>@endif
                     @endforeach
                 </dd>
@@ -120,6 +121,11 @@
 
                 <dt>Laboratory / Office</dt>
                 <dd data-slip-location>{{ $transaction->location->name ?? '—' }}</dd>
+
+                @if($transaction->releasedList())
+                    <dt>Units released</dt>
+                    <dd data-slip-units>{{ implode(', ', $transaction->releasedList()) }}</dd>
+                @endif
 
                 <dt>Quantity</dt>
                 <dd>{{ $transaction->quantity }}</dd>

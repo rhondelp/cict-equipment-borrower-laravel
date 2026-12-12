@@ -85,7 +85,7 @@ export function showError(msg, opts)   { return showAlert('error', msg, opts); }
 export function showWarning(msg, opts) { return showAlert('warning', msg, opts); }
 
 // Confirm dialog — light theme
-export function showConfirm({ title = 'Are you sure?', text = '', icon = 'warning', confirmText = 'Confirm', cancelText = 'Cancel' } = {}) {
+export function showConfirm({ title = 'Are you sure?', text = '', html = undefined, icon = 'warning', confirmText = 'Confirm', cancelText = 'Cancel' } = {}) {
     return Swal.fire({
         background: '#ffffff',
         color: '#0f172a',
@@ -97,7 +97,8 @@ export function showConfirm({ title = 'Are you sure?', text = '', icon = 'warnin
             cancelButton: 'rounded-md',
         },
         title,
-        text,
+        text: html ? undefined : text,
+        html,
         icon,
         showCancelButton: true,
         confirmButtonColor: '#2563eb',

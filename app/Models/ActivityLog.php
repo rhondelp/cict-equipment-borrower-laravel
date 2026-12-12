@@ -154,6 +154,7 @@ class ActivityLog extends Model
                 'timed' => $loan->timed,
                 'purpose' => $loan->purpose,
                 'class_schedule_id' => $loan->class_schedule_id,
+                'released_units' => $loan->released_units,
             ], fn ($value) => $value !== null),
         ], $attrs);
         $entry['meta'] += $extraMeta;

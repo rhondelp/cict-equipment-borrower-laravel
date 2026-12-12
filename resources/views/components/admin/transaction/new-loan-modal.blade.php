@@ -83,6 +83,8 @@
                                            min="1" max="{{ $item->available_quantity }}" value="1" required disabled
                                            class="mt-1 w-full rounded-md border border-neutral-300 px-4 py-3 text-base tabular-nums text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30 equipment-qty sm:w-40">
                                     <p class="hidden mt-2 text-sm font-medium equipment-qty-msg text-danger-700"></p>
+                                    <x-admin.released-units-field :item="$item" name="released[{{ $item->id }}]" id="loan-released-{{ $item->id }}"
+                                                                  qty-source="loan-quantity-{{ $item->id }}" :disabled="true" class="mt-3" />
                                 </div>
                             </div>
                         @empty

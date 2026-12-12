@@ -7,6 +7,7 @@
                 <h2 id="checkin-title" class="text-lg font-semibold text-neutral-900">Check in equipment</h2>
                 <p data-checkin-summary class="mt-1 text-sm font-medium text-neutral-800"></p>
                 <p data-checkin-timing class="text-sm text-neutral-600"></p>
+                <p data-checkin-expected class="mt-1 font-mono text-sm text-neutral-800" hidden></p>
             </div>
             <button type="button" data-modal-close="checkin-modal" aria-label="Close"
                     class="grid w-10 h-10 border rounded-md shrink-0 place-items-center border-neutral-200 text-neutral-600 hover:bg-neutral-50">

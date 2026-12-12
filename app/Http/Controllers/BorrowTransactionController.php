@@ -222,6 +222,8 @@ class BorrowTransactionController extends Controller
             'purpose' => 'required|string|max:255',
             'remarks' => 'nullable|string',
             'class_schedule_id' => 'nullable|exists:class_schedules,id',
+            'released' => 'nullable|array',
+            'released.*' => 'nullable|string|max:2000',
         ]);
 
         try {
@@ -264,6 +266,7 @@ class BorrowTransactionController extends Controller
                         'remarks' => $validated['remarks'] ?? null,
                         'class_schedule_id' => $validated['class_schedule_id'] ?? null,
                         'batch_code' => $batch,
+                        'released_units' => BorrowTransaction::parseUnits($validated['released'][$equipmentId] ?? null),
                     ]);
                     $loan->setRelation('equipment', $equipment);
 
@@ -275,6 +278,7 @@ class BorrowTransactionController extends Controller
 
                     ActivityLog::recordHandover($loan);
 
+                    $tally['closed'][] = $loan->releasedMismatchNote();
                     if ($issued && $equipment->closeIfDepleted()) {
                         $tally['closed'][] = $equipment->closedNotice();
                     }

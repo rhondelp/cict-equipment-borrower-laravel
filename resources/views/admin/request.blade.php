@@ -97,7 +97,8 @@
                                 <i class="text-sm fas fa-times" aria-hidden="true"></i> Decline
                             </button>
 
-                            <form method="POST" action="{{ route('admin.request.approve') }}" class="js-approve-form">
+                            <form method="POST" action="{{ route('admin.request.approve') }}" class="js-approve-form" id="approve-{{ $request->id }}"
+                                  data-confirm-lines="{{ json_encode([['id' => $request->id, 'text' => $request->approvalLine()]]) }}">
                                 @csrf
                                 <input type="hidden" name="id" value="{{ $request->id }}">
                                 <button type="submit" @disabled(! $fillable)
@@ -129,6 +130,14 @@
                         </span>
                     </div>
 
+                    @if($equipment)
+                        <div class="px-5 pt-3 space-y-3">
+                            @include('admin.request._line_details', ['line' => $request, 'context' => $context])
+                            <x-admin.released-units-field :item="$equipment" name="released_units" id="released-{{ $request->id }}"
+                                                          form="approve-{{ $request->id }}" :quantity="$request->quantity" :line-id="$request->id" />
+                        </div>
+                    @endif
+
                     @if(! empty($conflicts))
                         <ul class="px-5 pt-3 space-y-1.5" data-request-conflicts>
                             @foreach($conflicts as $conflict)
@@ -141,8 +150,8 @@
                         </ul>
                     @endif
 
-                    <p class="px-5 py-3 mt-3 text-sm border-t text-neutral-700 border-neutral-100 text-pretty">
-                        {{ $request->remarks ?: 'No reason given for the request.' }}
+                    <p class="px-5 py-3 mt-3 text-base border-t text-neutral-800 border-neutral-100 text-pretty">
+                        <span class="font-medium text-neutral-600">Purpose:</span> {{ $request->remarks ?: 'No reason given for the request.' }}
                     </p>
                 </article>
                 @endif
@@ -270,7 +279,6 @@
     </div>
 </div>
 
-@php($loanDays = (int) config('office.loan_days', 1))
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('decline-form');
@@ -314,11 +322,37 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!approveForm || approveForm.dataset.confirmed === '1') return;
 
         event.preventDefault();
+        const copy = approveForm.querySelector('[data-copy-released]');
+        if (copy) {
+            const source = document.querySelector('[data-released-for="' + copy.dataset.copyReleased + '"]');
+            copy.value = source ? source.value : '';
+        }
         if (!window.showConfirm) { approveForm.submit(); return; }
 
+        // Built from text nodes: item names never become markup.
+        const lines = JSON.parse(approveForm.dataset.confirmLines || '[]');
+        const body = document.createElement('div');
+        body.className = 'text-left';
+        const intro = document.createElement('p');
+        intro.textContent = 'Stock is deducted straight away and a borrow record is created for:';
+        const list = document.createElement('ul');
+        list.className = 'pl-5 mt-2 space-y-1 text-base list-disc text-neutral-900';
+        lines.forEach(function (line) {
+            const item = document.createElement('li');
+            item.textContent = line.text;
+            const field = document.querySelector('[data-released-for="' + line.id + '"]');
+            const units = field ? field.value.split(/[\n,]+/).map(function (unit) { return unit.trim(); }).filter(Boolean) : [];
+            const note = document.createElement('span');
+            note.className = 'block text-sm text-neutral-600';
+            note.textContent = units.length ? 'Units: ' + units.join(', ') : 'Units not noted';
+            item.appendChild(note);
+            list.appendChild(item);
+        });
+        body.append(intro, list);
+
         window.showConfirm({
-            title: 'Approve this request?',
-            text: @json('Stock is deducted straight away and a borrow record is created, due back '.($loanDays === 1 ? 'tomorrow' : 'in '.$loanDays.' '.str('day')->plural($loanDays)).'.'),
+            title: lines.length > 1 ? 'Approve ' + lines.length + ' items?' : 'Approve this request?',
+            html: body,
             icon: 'question',
             confirmText: 'Yes, approve',
         }).then(function (result) {

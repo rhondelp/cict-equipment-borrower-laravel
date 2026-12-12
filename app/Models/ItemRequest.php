@@ -51,6 +51,25 @@ class ItemRequest extends Model
         return $this->status === 'Pending';
     }
 
+    // "2 pc × Canon EOS 1500D — Lab 2 — due Dec 11" for the approve dialog.
+    public function approvalLine(): string
+    {
+        $equipment = $this->equipment;
+        if (! $equipment) {
+            return $this->quantity.' × deleted equipment';
+        }
+        $schedule = $equipment->approvalSchedule();
+        $due = match (true) {
+            $schedule['status'] === 'Issued' => 'issued, not due back',
+            $schedule['timed'] => 'due '.$schedule['return_date']->format('M j, g:i A'),
+            default => 'due '.$schedule['return_date']->format('M j'),
+        };
+
+        return $this->quantity.' '.$equipment->unit.' × '.$equipment->equipment_name
+            .($equipment->brandModel() ? ' ('.$equipment->brandModel().')' : '')
+            .($this->location ? ' — '.$this->location->name : '').' — '.$due;
+    }
+
     public function canBeFilled(): bool
     {
         $equipment = $this->equipment;

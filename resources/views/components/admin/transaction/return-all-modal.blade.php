@@ -40,6 +40,7 @@
         <div class="min-w-0">
             <p class="text-sm font-semibold text-neutral-900" data-line-label></p>
             <p class="text-sm text-danger-700" data-line-late hidden></p>
+            <p class="font-mono text-sm text-neutral-700" data-line-expected hidden></p>
         </div>
         <label class="sr-only" data-line-condition-label>Condition</label>
         <select data-line-condition class="min-h-[40px] rounded-md border border-neutral-300 bg-white px-2.5 py-2 text-sm text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30">
@@ -95,6 +96,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const late = line.querySelector('[data-line-late]');
             late.hidden = !item.late;
             late.textContent = item.late || '';
+            const expected = line.querySelector('[data-line-expected]');
+            expected.hidden = !item.expected;
+            expected.textContent = item.expected || '';
             const select = line.querySelector('[data-line-condition]');
             select.name = 'items[' + item.id + '][condition]';
             select.id = 'return-all-condition-' + item.id;

@@ -137,16 +137,23 @@ class BorrowingRulesTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-09-28 09:00', 'Asia/Manila'));
         $admin = User::factory()->create(['user_type' => 'Admin']);
 
+        $item = Equipment::create(['equipment_name' => 'Projector', 'quantity' => 2, 'available_quantity' => 2, 'status' => 'Available']);
+        ItemRequest::create(['user_id' => User::factory()->create(['user_type' => 'Student'])->id, 'equipment_id' => $item->id,
+            'quantity' => 1, 'status' => 'Pending', 'requested_date' => today(), 'remarks' => 'Class']);
+        $dialogLine = function () use ($admin) {
+            preg_match('/data-confirm-lines="([^"]+)"/', $this->actingAs($admin)->get('/admin/request')->assertOk()->getContent(), $match);
+
+            return json_decode(html_entity_decode($match[1]), true)[0]['text'];
+        };
+
+        // Since Prompt 37 the dialog names each line with its own due date, still read from config.
         $this->assertSame(1, config('office.loan_days'));
-        $this->actingAs($admin)->get('/admin/request')->assertOk()
-            ->assertSee('a borrow record is created, due back tomorrow.', false)
-            ->assertDontSee('due back in 7 days', false);
+        $this->assertStringEndsWith('due Sep 29', $dialogLine());
         $this->actingAs($admin)->get('/admin/transaction')->assertOk()
             ->assertSee('data-default-due="2026-09-29"', false);
 
         config(['office.loan_days' => 3]);
-        $this->actingAs($admin)->get('/admin/request')->assertOk()
-            ->assertSee('a borrow record is created, due back in 3 days.', false);
+        $this->assertStringEndsWith('due Oct 1', $dialogLine());
         $this->actingAs($admin)->get('/admin/transaction')->assertOk()
             ->assertSee('data-default-due="2026-10-01"', false);
 

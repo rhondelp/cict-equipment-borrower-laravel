@@ -526,6 +526,44 @@ export function initPickers() {
   });
 }
 
+/* ------------------------------------------------------- released units */
+
+/**
+ * "Units released" fields: tapping an on-record number appends it, and an item
+ * with serials on record warns (never blocks) when the count noted differs
+ * from the quantity being released.
+ */
+const releasedUnits = (field) => field.value.split(/[\n,]+/).map((unit) => unit.trim()).filter(Boolean);
+
+function syncReleased(field) {
+  const warning = field.closest('[data-released-wrap]')?.querySelector('[data-released-warning]');
+  if (!warning) return;
+  const source = field.dataset.qtySource ? document.getElementById(field.dataset.qtySource) : null;
+  const quantity = parseInt(source ? source.value : field.dataset.qty, 10);
+  const noted = releasedUnits(field).length;
+  const show = Number(field.dataset.serialsOnRecord) > 0 && noted > 0 && !Number.isNaN(quantity) && noted !== quantity;
+  warning.hidden = !show;
+  warning.textContent = show ? `${noted} ${noted === 1 ? 'unit' : 'units'} noted for ${quantity} — you can still save, but check the list.` : '';
+}
+
+export function initReleasedUnits() {
+  document.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-released-chip]');
+    if (!chip) return;
+    const field = chip.closest('[data-released-wrap]')?.querySelector('[data-released-field]');
+    if (!field || field.disabled) return;
+    const units = releasedUnits(field);
+    if (!units.includes(chip.dataset.releasedChip)) units.push(chip.dataset.releasedChip);
+    field.value = units.join(', ');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  document.addEventListener('input', (event) => {
+    if (event.target.matches('[data-released-field]')) syncReleased(event.target);
+    document.querySelectorAll(`[data-released-field][data-qty-source="${event.target.id}"]`).forEach(syncReleased);
+  });
+}
+
 /* ------------------------------------------------------------------- boot */
 
 function boot() {
@@ -533,6 +571,7 @@ function boot() {
   initModals();
   initRemoveDialogs();
   initPickers();
+  initReleasedUnits();
 }
 
 if (typeof document !== 'undefined') {
