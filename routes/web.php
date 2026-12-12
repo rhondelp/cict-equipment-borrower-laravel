@@ -4,11 +4,13 @@ use App\Http\Controllers\AuthenticateUser;
 use App\Http\Controllers\BorrowTransactionController;
 use App\Http\Controllers\ClassScheduleController;
 use App\Http\Controllers\EquipmentController;
+use App\Http\Controllers\EquipmentImportController;
 use App\Http\Controllers\ItemRequestController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ReportsController;
+use App\Http\Controllers\RequestSheetController;
 use App\Http\Controllers\ReturnLogsController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -36,6 +38,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/admin/dashboard', [AuthenticateUser::class, 'adminView'])->name('admin.dashboard');
         Route::get('/admin/equipment', [EquipmentController::class, 'index'])->name('admin.equipment');
         Route::post('/admin/equipment', [EquipmentController::class, 'store'])->name('admin.equipment.store');
+        Route::get('/admin/equipment/import/template', [EquipmentImportController::class, 'template'])->name('admin.equipment.import.template');
+        Route::post('/admin/equipment/import', [EquipmentImportController::class, 'upload'])->name('admin.equipment.import');
+        Route::get('/admin/equipment/import/{token}', [EquipmentImportController::class, 'preview'])->name('admin.equipment.import.preview');
+        Route::post('/admin/equipment/import/{token}', [EquipmentImportController::class, 'commit'])->name('admin.equipment.import.commit');
         Route::post('/admin/equipment/update', [EquipmentController::class, 'update'])->name('admin.equipment.update');
         Route::post('/admin/equipment/{id}/retire', [EquipmentController::class, 'retire'])->name('admin.equipment.retire');
         Route::post('/admin/equipment/{id}/restore', [EquipmentController::class, 'restore'])->name('admin.equipment.restore');
@@ -94,6 +100,8 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['userType:Instructor,Student'])->group(function () {
         Route::get('/borrower/dashboard', [AuthenticateUser::class, 'borrowerView'])->name('borrower.dashboard');
         Route::post('/borrower/request', [ItemRequestController::class, 'store'])->name('borrower.request.store');
+        Route::get('/borrower/request-sheet', [RequestSheetController::class, 'download'])->name('borrower.request.sheet');
+        Route::post('/borrower/request-sheet', [RequestSheetController::class, 'upload'])->name('borrower.request.sheet.upload');
         Route::put('/borrower/request', [ItemRequestController::class, 'update'])->name('borrower.request.update');
         Route::delete('/borrower/request/{id}', [ItemRequestController::class, 'destroy'])->name('borrower.request.destroy');
         Route::delete('/borrower/request/batch/{code}', [ItemRequestController::class, 'destroyBatch'])->name('borrower.request.batch.destroy');

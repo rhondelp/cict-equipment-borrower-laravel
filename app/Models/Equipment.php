@@ -164,6 +164,29 @@ class Equipment extends Model
         return ' '.$this->equipment_name.' reached zero balance and was closed.';
     }
 
+    // Adds units to this record (reopening it if closed) and logs equipment_restocked. Call inside a transaction on a locked row.
+    public function restockUnits(int $quantity, array $extraMeta = []): bool
+    {
+        $wasClosed = $this->isClosed();
+        $balanceBefore = $this->balance();
+
+        $this->reopen();
+        $this->quantity += $quantity;
+        $this->releaseStock($quantity);
+
+        ActivityLog::record('equipment_restocked', [
+            'equipment' => $this,
+            'quantity' => $quantity,
+            'status_from' => $wasClosed ? 'Closed' : null,
+            'status_to' => $wasClosed ? $this->status : null,
+            'details' => 'Added '.$quantity.' '.$this->unit.' to '.$this->equipment_name.' (balance '
+                .$balanceBefore.' → '.$this->balance().')'.($wasClosed ? '; it was closed and is open again' : '').'.',
+            'meta' => ['balance_before' => $balanceBefore, 'balance_after' => $this->balance(), 'reopened' => $wasClosed] + $extraMeta,
+        ]);
+
+        return $wasClosed;
+    }
+
     // Clears a zero-balance close before stock is added back; the caller saves.
     public function reopen(): void
     {

@@ -562,24 +562,8 @@ class EquipmentController extends Controller
     {
         $result = DB::transaction(function () use ($id, $quantity) {
             $item = Equipment::whereKey($id)->lockForUpdate()->firstOrFail();
-            $wasClosed = $item->isClosed();
-            $balanceBefore = $item->balance();
 
-            $item->reopen();
-            $item->quantity += $quantity;
-            $item->releaseStock($quantity);
-
-            ActivityLog::record('equipment_restocked', [
-                'equipment' => $item,
-                'quantity' => $quantity,
-                'status_from' => $wasClosed ? 'Closed' : null,
-                'status_to' => $wasClosed ? $item->status : null,
-                'details' => 'Added '.$quantity.' '.$item->unit.' to '.$item->equipment_name.' (balance '
-                    .$balanceBefore.' → '.$item->balance().')'.($wasClosed ? '; it was closed and is open again' : '').'.',
-                'meta' => ['balance_before' => $balanceBefore, 'balance_after' => $item->balance(), 'reopened' => $wasClosed],
-            ]);
-
-            return [$item, $wasClosed];
+            return [$item, $item->restockUnits($quantity)];
         });
 
         [$item, $wasClosed] = $result;

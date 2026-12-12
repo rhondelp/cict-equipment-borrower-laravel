@@ -562,6 +562,58 @@ document.addEventListener('DOMContentLoaded', function () {
             window.appUI.openModal('request-modal');
         });
 
+        // "Upload list": the server matches the sheet; here the items are only ticked. The borrower still presses Send.
+        const sheetInput = requestForm.querySelector('[data-sheet-file]');
+        const sheetResult = requestForm.querySelector('[data-sheet-result]');
+        function showSheet(message, warnings, tone) {
+            const note = document.createElement('p');
+            note.className = 'mt-1 font-medium ' + (tone === 'error' ? 'text-danger-700' : 'text-neutral-800');
+            note.textContent = message;
+            const list = document.createElement('ul');
+            list.className = 'mt-1 space-y-0.5 text-warning-800 list-disc pl-5';
+            warnings.forEach(function (text) {
+                const item = document.createElement('li');
+                item.textContent = text;
+                list.appendChild(item);
+            });
+            sheetResult.replaceChildren(note);
+            if (warnings.length) sheetResult.appendChild(list);
+            sheetResult.hidden = false;
+        }
+        sheetInput?.addEventListener('change', function () {
+            if (!sheetInput.files.length) return;
+            const body = new FormData();
+            body.append('file', sheetInput.files[0]);
+            body.append('_token', requestForm.querySelector('input[name="_token"]').value);
+            showSheet('Reading the list…', [], 'info');
+            fetch(sheetInput.dataset.url, { method: 'POST', body: body, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (response) { return response.json().then(function (json) { return { ok: response.ok, json: json }; }); })
+                .then(function (result) {
+                    if (!result.ok) { showSheet(result.json.message || 'That file could not be read.', [], 'error'); return; }
+                    const warnings = result.json.warnings.slice();
+                    let ticked = 0;
+                    result.json.items.forEach(function (item) {
+                        const box = requestForm.querySelector('.request-equipment[value="' + item.id + '"]');
+                        if (!box || (box.disabled && !box.checked)) {
+                            warnings.push((box ? box.dataset.name : 'Item #' + item.id) + ' could not be ticked here.');
+                            return;
+                        }
+                        box.checked = true;
+                        qtyOf(box).disabled = false;
+                        qtyOf(box).value = item.quantity;
+                        lastPicked = box;
+                        ticked++;
+                        sync();
+                    });
+                    sync();
+                    showSheet(ticked
+                        ? 'Ticked ' + ticked + ' ' + (ticked === 1 ? 'item' : 'items') + ' from the sheet. Check them and say what they are for, then send.'
+                        : 'Nothing from the sheet could be ticked.', warnings, ticked ? 'info' : 'error');
+                })
+                .catch(function () { showSheet('That file could not be uploaded. Try again.', [], 'error'); })
+                .finally(function () { sheetInput.value = ''; });
+        });
+
         sync();
         if (requestForm.querySelector('[data-request-item-error], [data-request-error]')) {
             window.appUI.openModal('request-modal');

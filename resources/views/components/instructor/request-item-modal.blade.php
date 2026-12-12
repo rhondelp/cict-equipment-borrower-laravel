@@ -29,6 +29,18 @@
                         $pickerCategories = $equipments->pluck('category')->filter()->unique()->sortBy(fn ($category) => mb_strtolower($category))->values();
                         $pickerLocations = $equipments->pluck('location')->filter()->unique('id')->sortBy('name')->values();
                     @endphp
+                    <div class="flex flex-wrap items-center gap-2 px-3 py-2 mt-2 text-sm border rounded-lg border-neutral-200 bg-neutral-50" data-request-sheet>
+                        <span class="text-neutral-700">Have a list?</span>
+                        <a href="{{ route('borrower.request.sheet') }}" data-sheet-download
+                           class="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 font-semibold text-neutral-800 hover:bg-neutral-100">
+                            <i class="fas fa-file-excel text-success-700" aria-hidden="true"></i> Download request sheet
+                        </a>
+                        <label class="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1.5 font-semibold text-neutral-800 hover:bg-neutral-100 focus-within:ring-2 focus-within:ring-primary-500/40">
+                            <i class="fas fa-upload text-neutral-600" aria-hidden="true"></i> Upload list
+                            <input type="file" accept=".xlsx,.csv" data-sheet-file class="sr-only" data-url="{{ route('borrower.request.sheet.upload') }}">
+                        </label>
+                        <div data-sheet-result class="w-full" aria-live="polite" hidden></div>
+                    </div>
                     <div data-picker class="mt-2 space-y-2">
                     <x-ui.picker-filters id="request-picker" :categories="$pickerCategories" :locations="$pickerLocations" />
                     <div class="flex flex-col gap-2 overflow-y-auto max-h-72" data-picker-list>

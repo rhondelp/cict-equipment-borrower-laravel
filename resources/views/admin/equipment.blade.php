@@ -31,6 +31,10 @@
     <x-ui.page-header eyebrow="Equipment" title="Inventory">
         {{ $equipment->count() }} item {{ str('type')->plural($equipment->count()) }} · {{ $totalUnits }} {{ str('unit')->plural($totalUnits) }}
         <x-slot:actions>
+            <button type="button" data-modal-open="import-modal"
+                    class="inline-flex items-center gap-2 min-h-[44px] px-4 py-3 text-base font-semibold border rounded-md border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-50">
+                <i class="text-base fas fa-file-import" aria-hidden="true"></i> Import
+            </button>
             <button type="button" data-equipment-add
                     class="inline-flex items-center gap-2 min-h-[44px] px-5 py-3 text-base font-semibold text-white rounded-md bg-primary-600 hover:bg-primary-700">
                 <i class="text-base fas fa-plus" aria-hidden="true"></i> Add equipment
@@ -348,6 +352,7 @@
 @include('components.admin.equipment.maintenance-modal')
 @include('components.admin.equipment.transfer-modal')
 @include('components.admin.equipment.replace-modal')
+@include('components.admin.equipment.import-modal')
 @include('components.admin.equipment.details-modal')
 
 <x-ui.remove-dialog
