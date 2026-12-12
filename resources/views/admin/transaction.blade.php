@@ -113,192 +113,67 @@
                 </div>
 
                 <div data-list-rows class="divide-y divide-neutral-200">
-                    @foreach ($transactions as $tx)
-                        @php
-                            $status = $tx->derivedStatus();
-                            $rank = $tx->isVoided() ? 4
-                                : (($tx->isReturned() || $tx->isIssued()) ? 3
-                                : ($tx->isOverdue() ? 0
-                                : (($tx->daysUntilDue() !== null && $tx->daysUntilDue() <= 1) ? 1 : 2)));
-                            $lastReminder = $tx->reminders->first();
-                            $chipKeys = match ($status) {
-                                'Overdue' => 'all active overdue',
-                                'Out' => 'all active',
-                                'Returned' => 'all returned',
-                                'Issued' => 'all issued',
-                                default => 'all void',
-                            };
-                            $isOpen = $tx->isOut();
-                            $isIssued = $tx->isIssued();
-                            $log = $tx->returnLog;
-                            $blocked = $isOpen
-                                ? "Can't delete — the borrow is still open"
-                                : ($isIssued ? "Can't delete — its units are counted as given out"
-                                : ($log ? "Can't delete — it is part of the return history" : ''));
-                            $dueStamp = $tx->dueAt()?->timestamp;
-                            $dueLabel = $tx->return_date?->format($tx->timed ? 'M j, g:i A' : 'M j');
-                        @endphp
-                        <div data-list-row id="loan-{{ $tx->id }}" data-chip="{{ $chipKeys }}"
-                             data-search="{{ strtolower(($tx->user->name ?? '').' '.($tx->equipment->equipment_name ?? '').' '.$tx->purpose.' '.$tx->location?->name) }}"
-                             data-sort-urgency="{{ $rank }}{{ str_pad((string) ($dueStamp ?? 9999999999), 10, '0', STR_PAD_LEFT) }}"
-                             data-sort-due="{{ $dueStamp ?? 0 }}"
-                             data-sort-borrowed="{{ $tx->borrow_date?->timestamp ?? 0 }}"
-                             data-sort-person="{{ $tx->user->name ?? 'zzz' }}"
-                             class="scroll-mt-24 {{ $tx->isOverdue() ? 'bg-danger-50/40' : '' }}">
-
-                            <div class="grid gap-3 px-4 py-3 sm:px-5 md:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_8rem_10rem] md:items-center md:gap-4">
-                                <div class="flex items-center min-w-0 gap-2">
-                                    <button type="button" data-loan-toggle="loan-details-{{ $tx->id }}"
-                                            aria-expanded="false" aria-controls="loan-details-{{ $tx->id }}"
-                                            class="grid w-8 h-8 rounded-md shrink-0 place-items-center text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800">
-                                        <i class="text-xs fas fa-chevron-right" aria-hidden="true"></i>
-                                        <span class="sr-only">Show details</span>
-                                    </button>
+                    @php
+                        $transactionGroups = $transactions->groupBy(fn ($tx) => $tx->batch_code ?: 'single-'.$tx->id);
+                        $rowRank = fn ($tx) => $tx->isVoided() ? 4
+                            : (($tx->isReturned() || $tx->isIssued()) ? 3
+                            : ($tx->isOverdue() ? 0
+                            : (($tx->daysUntilDue() !== null && $tx->daysUntilDue() <= 1) ? 1 : 2)));
+                        $rowUrgency = fn ($tx) => $rowRank($tx).str_pad((string) ($tx->dueAt()?->timestamp ?? 9999999999), 10, '0', STR_PAD_LEFT);
+                        $rowChips = fn ($tx) => match ($tx->derivedStatus()) {
+                            'Overdue' => 'all active overdue',
+                            'Out' => 'all active',
+                            'Returned' => 'all returned',
+                            'Issued' => 'all issued',
+                            default => 'all void',
+                        };
+                    @endphp
+                    @foreach ($transactionGroups as $groupKey => $group)
+                        @if($group->count() === 1)
+                            @include('admin.transaction._row', ['tx' => $group->first()])
+                        @else
+                            @php
+                                $lead = $group->sortBy($rowUrgency)->first();
+                                $openRows = $group->filter(fn ($tx) => $tx->isOut());
+                            @endphp
+                            <div data-list-row data-batch="{{ $groupKey }}"
+                                 data-chip="{{ $group->flatMap(fn ($tx) => explode(' ', $rowChips($tx)))->unique()->implode(' ') }}"
+                                 data-search="{{ strtolower($groupKey.' '.$group->map(fn ($tx) => ($tx->user->name ?? '').' '.($tx->equipment->equipment_name ?? '').' '.$tx->purpose.' '.$tx->location?->name)->join(' ')) }}"
+                                 data-sort-urgency="{{ $rowUrgency($lead) }}"
+                                 data-sort-due="{{ $lead->dueAt()?->timestamp ?? 0 }}"
+                                 data-sort-borrowed="{{ $lead->borrow_date?->timestamp ?? 0 }}"
+                                 data-sort-person="{{ $lead->user->name ?? 'zzz' }}">
+                                <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b sm:px-5 bg-primary-50/50 border-neutral-200">
                                     <div class="min-w-0">
-                                        <p class="text-base font-semibold truncate text-neutral-900">
-                                            {{ $tx->equipment->equipment_name ?? 'Deleted equipment' }}@if($tx->quantity > 1) <span class="text-neutral-600">×{{ $tx->quantity }}</span>@endif
-                                            <x-admin.location-tag :location="$tx->location" class="ml-1" />
-                                            <x-admin.replacement-links :item="$tx->equipment" class="ml-1" />
+                                        <p class="text-base font-semibold text-neutral-900">
+                                            {{ $lead->user->name ?? 'Deleted user' }} · {{ $group->count() }} items
                                         </p>
-                                        <p class="text-sm truncate text-neutral-600">{{ $tx->user->name ?? 'Deleted user' }}</p>
+                                        <p class="text-sm text-neutral-600">
+                                            {{ $lead->dateRangeLabel() }} · <span class="font-mono text-xs">{{ $groupKey }}</span>
+                                            @if($openRows->isNotEmpty()) · {{ $openRows->count() }} still out @endif
+                                        </p>
                                     </div>
-                                </div>
-
-                                <div class="min-w-0">
-                                    <p class="text-sm truncate text-neutral-700 tabular-nums">{{ $tx->dateRangeLabel() }}</p>
-                                    <p class="text-sm truncate {{ $tx->isOverdue() ? 'font-semibold text-danger-700' : 'text-neutral-600' }}">
-                                        {{ $isIssued ? 'Not expected back' : $tx->timingLabel() }}
-                                    </p>
-                                    @if($lastReminder)
-                                        <p class="text-xs truncate text-neutral-500" data-last-reminder>
-                                            <i class="fa-regular fa-paper-plane mr-1 text-[10px]" aria-hidden="true"></i>
-                                            Reminded {{ $lastReminder->send_date?->format('M j') }}@if($tx->reminders->count() > 1) · {{ $tx->reminders->count() }} sent @endif
-                                        </p>
-                                    @elseif($tx->isOverdue())
-                                        <p class="text-xs truncate text-warning-700" data-last-reminder>
-                                            <i class="fa-regular fa-paper-plane mr-1 text-[10px]" aria-hidden="true"></i>
-                                            Not chased yet
-                                        </p>
+                                    @if($openRows->isNotEmpty())
+                                        <button type="button" data-return-all
+                                                data-batch="{{ $groupKey }}"
+                                                data-who="{{ $lead->user->name ?? 'Deleted user' }}"
+                                                data-items="{{ json_encode($openRows->map(fn ($tx) => [
+                                                    'id' => $tx->id,
+                                                    'label' => ($tx->equipment->equipment_name ?? 'Equipment').($tx->quantity > 1 ? ' ×'.$tx->quantity : ''),
+                                                    'late' => $tx->isOverdue() ? $tx->timingLabel() : null,
+                                                ])->values()) }}"
+                                                class="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-success-200 bg-success-50 px-4 py-2 text-sm font-semibold text-success-700 hover:bg-success-100">
+                                            <i class="text-sm fas fa-check-double" aria-hidden="true"></i> Return all
+                                        </button>
                                     @endif
                                 </div>
-
-                                <div>
-                                    <x-ui.status :label="$status" :tone="$tx->statusTone()" />
-                                </div>
-
-                                <div class="flex items-center gap-2 md:justify-end">
-                                    @if($isOpen)
-                                        <button type="button"
-                                                class="grid w-10 h-10 border rounded-md place-items-center border-success-200 bg-success-50 text-success-700 hover:bg-success-100"
-                                                title="Check in" aria-label="Check in this borrow"
-                                                data-checkin-trigger
-                                                data-id="{{ $tx->id }}"
-                                                data-summary="{{ ($tx->equipment->equipment_name ?? 'Equipment').($tx->quantity > 1 ? ' ×'.$tx->quantity : '').' · '.($tx->user->name ?? 'Deleted user') }}"
-                                                data-timing="{{ $tx->isOverdue() ? $tx->timingLabel().' — due '.$dueLabel : 'Due '.($dueLabel ?? '—').' · on time' }}"
-                                                data-late="{{ $tx->isOverdue() ? '1' : '0' }}">
-                                            <i class="text-base fas fa-check" aria-hidden="true"></i>
-                                        </button>
-                                    @endif
-
-                                    @if($tx->user && ! $isIssued)
-                                        <button type="button"
-                                                class="grid w-10 h-10 bg-white border rounded-md place-items-center border-neutral-300 text-neutral-700 hover:border-primary-300 hover:text-primary-700"
-                                                title="Email borrower" aria-label="Email the borrower"
-                                                data-email-trigger data-id="{{ $tx->id }}" data-email="{{ $tx->user->email }}"
-                                                data-summary="{{ ($tx->equipment->equipment_name ?? 'Equipment').($tx->quantity > 1 ? ' ×'.$tx->quantity : '').' · '.($tx->user->name ?? 'Deleted user') }}"
-                                                data-timing="{{ $tx->timingLabel() }}"
-                                                data-reminders="{{ $tx->reminders->count() }}"
-                                                data-last-reminded="{{ $lastReminder?->send_date?->format('M j') ?? '' }}">
-                                            <i class="text-base fas fa-envelope" aria-hidden="true"></i>
-                                        </button>
-                                    @endif
-
-                                    @if($isOpen)
-                                        <button type="button"
-                                                class="grid w-10 h-10 bg-white border rounded-md place-items-center border-neutral-300 text-neutral-700 hover:border-primary-300 hover:text-primary-700"
-                                                title="Edit borrow" aria-label="Edit this borrow"
-                                                data-loan-edit
-                                                data-id="{{ $tx->id }}"
-                                                data-user="{{ $tx->user_id }}"
-                                                data-equipment="{{ $tx->equipment_id }}"
-                                                data-timed="{{ $tx->timed ? '1' : '0' }}"
-                                                data-borrow="{{ $tx->borrow_date?->format($tx->timed ? 'Y-m-d\TH:i' : 'Y-m-d') }}"
-                                                data-return="{{ $tx->return_date?->format($tx->timed ? 'Y-m-d\TH:i' : 'Y-m-d') }}"
-                                                data-quantity="{{ $tx->quantity }}"
-                                                data-purpose="{{ $tx->purpose }}"
-                                                data-remarks="{{ $tx->remarks }}"
-                                                data-class="{{ $tx->class_schedule_id }}"
-                                                data-summary="{{ ($tx->equipment->equipment_name ?? 'Equipment').' · '.($tx->user->name ?? 'Deleted user') }}">
-                                            <i class="text-base fas fa-pen" aria-hidden="true"></i>
-                                        </button>
-                                    @endif
-
-                                    @unless($tx->isVoided())
-                                        <button type="button"
-                                                class="grid w-10 h-10 bg-white border rounded-md place-items-center border-neutral-300 text-neutral-600 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700"
-                                                title="Remove record" aria-label="Remove this borrow record"
-                                                data-remove-trigger data-dialog="remove-dialog"
-                                                data-title="Remove borrow #{{ $tx->id }}?"
-                                                data-body="{{ $isOpen
-                                                    ? 'This borrow is still open — the equipment is with the borrower. Voiding puts its units back in stock and keeps the record visible, marked as an error.'
-                                                    : ($isIssued
-                                                        ? 'This item was issued — given out for good. Voiding puts its units back in stock and keeps the record visible, marked as an error.'
-                                                        : 'Returned borrows are the department\'s audit trail. Voiding keeps the record and marks it as an error; deleting erases it from the logs and the return history.') }}"
-                                                data-fact-a="{{ $tx->user->name ?? 'Deleted user' }}"
-                                                data-fact-b="{{ $tx->quantity }}" data-fact-b-alert="{{ $isOpen || $isIssued ? '1' : '0' }}"
-                                                data-fact-c="{{ $status }}"
-                                                data-blocked="{{ $blocked }}"
-                                                data-void-for="{{ $tx->id }}"
-                                                data-delete-url="{{ route('admin.transaction.destroy', $tx->id) }}"
-                                                data-safe-url="{{ route('admin.transaction.void', $tx->id) }}">
-                                            <i class="text-base fas fa-trash" aria-hidden="true"></i>
-                                        </button>
-                                    @endunless
+                                <div class="ml-4 border-l-4 divide-y sm:ml-5 border-primary-200 divide-neutral-200" data-batch-rows>
+                                    @foreach($group as $tx)
+                                        @include('admin.transaction._row', ['tx' => $tx, 'nested' => true])
+                                    @endforeach
                                 </div>
                             </div>
-
-                            <div id="loan-details-{{ $tx->id }}" hidden
-                                 class="grid gap-4 px-4 pb-4 sm:px-5 sm:pl-14 md:grid-cols-2 lg:grid-cols-4 bg-neutral-50/60">
-                                <div>
-                                    <p class="text-xs font-semibold tracking-wider uppercase text-neutral-600">Purpose</p>
-                                    <p class="mt-1 text-sm text-neutral-800 text-pretty">{{ $tx->purpose ?: 'Not stated' }}</p>
-                                </div>
-                                <div>
-                                    <p class="text-xs font-semibold tracking-wider uppercase text-neutral-600">Remarks</p>
-                                    <p class="mt-1 text-sm text-pretty {{ $tx->remarks ? 'text-neutral-800' : 'text-neutral-500' }}">
-                                        {{ $tx->remarks ?: 'None recorded' }}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p class="text-xs font-semibold tracking-wider uppercase text-neutral-600">Class schedule</p>
-                                    <p class="mt-1 text-sm {{ $tx->classSchedule ? 'text-neutral-800' : 'text-neutral-500' }}">
-                                        @if($tx->classSchedule)
-                                            {{ $tx->classSchedule->subject_code }} · {{ $tx->classSchedule->schedule_time }} ·
-                                            {{ $tx->classSchedule->room }}
-                                        @else
-                                            Not tied to a class
-                                        @endif
-                                    </p>
-                                </div>
-                                <div>
-                                    <p class="text-xs font-semibold tracking-wider uppercase text-neutral-600">
-                                        {{ $tx->isVoided() ? 'Voided' : ($isIssued ? 'Issued' : 'Returned') }}
-                                    </p>
-                                    <p class="mt-1 text-sm text-pretty {{ $tx->isVoided() || $log || $isIssued ? 'text-neutral-800' : 'text-neutral-500' }}">
-                                        @if($tx->isVoided())
-                                            {{ $tx->voided_at->format('M j') }} — {{ $tx->void_reason }}
-                                        @elseif($isIssued)
-                                            Given out for good · not expected back
-                                        @elseif($log)
-                                            {{ $log->timingLine() }} · {{ $log->condition }}
-                                            @if($log->receiver) · received by {{ $log->receiver->name }} @endif
-                                        @else
-                                            Still out
-                                        @endif
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
+                        @endif
                     @endforeach
                 </div>
 
@@ -307,7 +182,7 @@
                 </p>
 
                 <div class="px-5 py-3 text-sm border-t text-neutral-600 border-neutral-200">
-                    <span data-list-count data-total="{{ $transactions->count() }}" data-noun="borrows"></span>
+                    <span data-list-count data-total="{{ $transactionGroups->count() }}" data-noun="rows"></span>
                 </div>
             @endif
         </x-ui.panel>
@@ -317,6 +192,7 @@
 @include('components.admin.transaction.new-loan-modal')
 @include('components.admin.transaction.edit-modal')
 @include('components.admin.transaction.checkin-modal')
+@include('components.admin.transaction.return-all-modal')
 @include('components.admin.transaction.email-modal')
 
 <x-ui.remove-dialog

@@ -214,7 +214,47 @@
                                 </div>
 
                                 <div class="shrink-0">
-                                    @if($item['kind'] === 'pending')
+                                    @if($item['kind'] === 'pending' && ! empty($item['batch']))
+                                        <div class="space-y-2" data-request-batch="{{ $item['batch'] }}">
+                                            <ul class="space-y-1.5">
+                                                @foreach($item['lines'] as $line)
+                                                    <li class="flex items-center justify-end gap-2 text-sm" data-request-line>
+                                                        <span class="mr-1 text-neutral-800">{{ $line->equipment->equipment_name ?? 'Equipment' }} ×{{ $line->quantity }}</span>
+                                                        <button type="button"
+                                                                class="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
+                                                                data-request-edit
+                                                                data-id="{{ $line->id }}"
+                                                                data-equipment="{{ $line->equipment?->equipment_name }}"
+                                                                data-quantity="{{ $line->quantity }}"
+                                                                data-remarks="{{ $line->remarks }}"
+                                                                data-available="{{ $line->equipment?->available_quantity }}"
+                                                                data-loan-note="{{ $line->equipment?->borrowerReturnNote() }}"
+                                                                aria-label="Edit {{ $line->equipment->equipment_name ?? 'item' }}">
+                                                            <i class="text-xs fas fa-pen" aria-hidden="true"></i> Edit
+                                                        </button>
+                                                        <button type="button"
+                                                                class="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm font-semibold text-neutral-700 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700"
+                                                                data-request-withdraw
+                                                                data-id="{{ $line->id }}"
+                                                                data-label="{{ ($line->equipment->equipment_name ?? 'This item').' ×'.$line->quantity }}"
+                                                                data-url="{{ route('borrower.request.destroy', $line->id) }}"
+                                                                aria-label="Withdraw {{ $line->equipment->equipment_name ?? 'item' }}">
+                                                            <i class="text-xs fas fa-times" aria-hidden="true"></i> Withdraw
+                                                        </button>
+                                                    </li>
+                                                @endforeach
+                                            </ul>
+                                            <div class="flex justify-end">
+                                                <button type="button"
+                                                        class="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-danger-200 bg-white px-3.5 py-2 text-sm font-semibold text-danger-700 hover:bg-danger-50"
+                                                        data-request-withdraw
+                                                        data-label="All {{ count($item['lines']) }} items in this request"
+                                                        data-url="{{ route('borrower.request.batch.destroy', $item['batch']) }}">
+                                                    <i class="text-sm fas fa-times" aria-hidden="true"></i> Withdraw all
+                                                </button>
+                                            </div>
+                                        </div>
+                                    @elseif($item['kind'] === 'pending')
                                         <div class="flex items-center gap-2">
                                             <button type="button"
                                                     class="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-neutral-300 bg-white px-3.5 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
@@ -397,85 +437,135 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const requestForm = document.getElementById('request-form');
     if (requestForm) {
-        const quantity = document.getElementById('request-quantity');
+        const MAX_ITEMS = 10;
         const remarks = document.getElementById('request-remarks');
         const submit = requestForm.querySelector('[data-request-submit]');
         const hint = requestForm.querySelector('[data-request-hint]');
-        const maxNote = requestForm.querySelector('[data-request-max]');
         const previewText = requestForm.querySelector('[data-request-preview-text]');
         const previewDot = requestForm.querySelector('[data-request-preview-dot]');
         const loanNote = requestForm.querySelector('[data-request-loan-note]');
         const loanNoteText = requestForm.querySelector('[data-request-loan-note-text]');
         const loanNoteIcon = requestForm.querySelector('[data-request-loan-note-icon]');
+        const selectedBox = requestForm.querySelector('[data-request-selected]');
+        const selectedList = requestForm.querySelector('[data-request-selected-list]');
+        const countLabel = requestForm.querySelector('[data-request-count]');
         const noteIcons = { returnable: 'fa-rotate-left', time_limited: 'fa-clock', non_returnable: 'fa-box-open' };
+        let lastPicked = null;
 
-        function picked() {
-            return requestForm.querySelector('.request-equipment:checked');
-        }
+        const boxes = function () { return Array.from(requestForm.querySelectorAll('.request-equipment')); };
+        const rowOf = function (box) { return box.closest('[data-request-item]'); };
+        const qtyOf = function (box) { return rowOf(box).querySelector('input[type="number"]'); };
+        const stepperOf = function (box) { return rowOf(box).querySelector('[data-request-stepper]'); };
 
         function sync() {
-            const choice = picked();
-            const available = choice ? parseInt(choice.dataset.available, 10) || 0 : 0;
-            const qty = parseInt(quantity.value, 10);
+            const picked = boxes().filter(function (box) { return box.checked; });
+            let quantitiesOk = true;
+            let units = 0;
 
-            quantity.max = Math.max(available, 1);
-            maxNote.textContent = choice ? '(max ' + available + ')' : '';
+            boxes().forEach(function (box) {
+                const stepper = stepperOf(box);
+                if (!stepper) return;
+                stepper.classList.toggle('hidden', !box.checked);
+                stepper.classList.toggle('flex', box.checked);
+                qtyOf(box).disabled = !box.checked;
+                if (!box.checked) {
+                    box.disabled = picked.length >= MAX_ITEMS;
+                    return;
+                }
+                const qty = parseInt(qtyOf(box).value, 10);
+                const max = parseInt(box.dataset.available, 10) || 0;
+                if (isNaN(qty) || qty < 1 || qty > max) quantitiesOk = false;
+                else units += qty;
+            });
 
-            loanNote.classList.toggle('hidden', !choice);
-            loanNote.classList.toggle('flex', !!choice);
-            if (choice) {
-                loanNoteText.textContent = choice.dataset.loanNote || '';
-                loanNoteIcon.className = 'text-sm fas ' + (noteIcons[choice.dataset.loanType] || noteIcons.returnable) + ' text-neutral-600';
+            selectedBox.hidden = picked.length === 0;
+            countLabel.textContent = picked.length;
+            selectedList.replaceChildren.apply(selectedList, picked.map(function (box) {
+                const li = document.createElement('li');
+                li.className = 'inline-flex items-center gap-1.5 rounded-full border border-primary-200 bg-white px-3 py-1 text-sm text-neutral-800';
+                li.textContent = box.dataset.name + ' ×' + (qtyOf(box).value || '?') + ' ';
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.dataset.requestRemove = box.value;
+                remove.setAttribute('aria-label', 'Remove ' + box.dataset.name);
+                remove.className = 'grid w-6 h-6 rounded-full place-items-center text-neutral-600 hover:bg-neutral-100';
+                remove.innerHTML = '<i class="text-xs fas fa-times" aria-hidden="true"></i>';
+                li.appendChild(remove);
+                return li;
+            }));
+
+            const noteFrom = (lastPicked && lastPicked.checked) ? lastPicked : picked[0];
+            loanNote.classList.toggle('hidden', !noteFrom);
+            loanNote.classList.toggle('flex', !!noteFrom);
+            if (noteFrom) {
+                loanNoteText.textContent = noteFrom.dataset.name + ': ' + (noteFrom.dataset.loanNote || '');
+                loanNoteIcon.className = 'text-sm fas ' + (noteIcons[noteFrom.dataset.loanType] || noteIcons.returnable) + ' text-neutral-600';
             }
 
-            const qtyOk = choice && !isNaN(qty) && qty >= 1 && qty <= available;
             const purposeOk = remarks.value.trim().length > 3;
-            const ok = !!choice && qtyOk && purposeOk;
+            const ok = picked.length > 0 && quantitiesOk && purposeOk;
 
-            if (!choice) {
-                previewText.textContent = 'Pick an item from the list';
+            if (picked.length === 0) {
+                previewText.textContent = 'Pick one or more items from the list';
                 previewDot.className = 'w-2 h-2 rounded-full shrink-0 bg-neutral-400';
-            } else if (!qtyOk) {
-                previewText.textContent = 'Only ' + available + ' available — lower the quantity';
+            } else if (!quantitiesOk) {
+                previewText.textContent = 'Check the quantities — each must be within what is free';
                 previewDot.className = 'w-2 h-2 rounded-full shrink-0 bg-danger-600';
             } else {
-                previewText.textContent = 'Asking for ' + qty + ' of ' + available + ' available';
+                previewText.textContent = 'Asking for ' + picked.length + ' ' + (picked.length === 1 ? 'item' : 'items')
+                    + ', ' + units + ' ' + (units === 1 ? 'unit' : 'units') + ' in all';
                 previewDot.className = 'w-2 h-2 rounded-full shrink-0 bg-success-600';
             }
 
             submit.disabled = !ok;
-            hint.textContent = !choice ? 'Choose what you need'
-                : !qtyOk ? 'Lower the quantity'
+            hint.textContent = picked.length === 0 ? 'Choose what you need'
+                : !quantitiesOk ? 'Fix the quantities'
                 : !purposeOk ? 'Say what it is for'
+                : picked.length >= MAX_ITEMS ? 'That is the 10-item limit'
                 : 'Nothing is held until an admin approves it';
             hint.classList.toggle('text-danger-700', !ok);
             hint.classList.toggle('text-neutral-600', ok);
         }
 
-        requestForm.addEventListener('change', sync);
+        requestForm.addEventListener('change', function (event) {
+            if (event.target.matches('.request-equipment')) lastPicked = event.target;
+            sync();
+        });
         requestForm.addEventListener('input', sync);
         requestForm.addEventListener('click', function (event) {
+            const remove = event.target.closest('[data-request-remove]');
+            if (remove) {
+                const box = requestForm.querySelector('.request-equipment[value="' + remove.dataset.requestRemove + '"]');
+                if (box) box.checked = false;
+                sync();
+                return;
+            }
             const step = event.target.closest('[data-request-step]');
             if (!step) return;
-            const choice = picked();
-            const available = choice ? parseInt(choice.dataset.available, 10) || 1 : 1;
-            const next = (parseInt(quantity.value, 10) || 0) + parseInt(step.dataset.requestStep, 10);
-            quantity.value = Math.min(Math.max(1, next), available);
+            const box = step.closest('[data-request-item]').querySelector('.request-equipment');
+            const max = parseInt(box.dataset.available, 10) || 1;
+            const field = qtyOf(box);
+            field.value = Math.min(Math.max(1, (parseInt(field.value, 10) || 0) + parseInt(step.dataset.requestStep, 10)), max);
             sync();
         });
 
         document.addEventListener('click', function (event) {
             const trigger = event.target.closest('[data-request-equipment]');
             if (!trigger) return;
-            const id = trigger.getAttribute('data-request-equipment');
-            const option = requestForm.querySelector('.request-equipment[value="' + id + '"]');
-            if (option && !option.disabled) option.checked = true;
-            quantity.value = 1;
+            const box = requestForm.querySelector('.request-equipment[value="' + trigger.getAttribute('data-request-equipment') + '"]');
+            if (box && !box.disabled && !box.checked) {
+                box.checked = true;
+                qtyOf(box).value = 1;
+                lastPicked = box;
+            }
             sync();
             window.appUI.openModal('request-modal');
         });
 
         sync();
+        if (requestForm.querySelector('[data-request-item-error], [data-request-error]')) {
+            window.appUI.openModal('request-modal');
+        }
     }
 
     const editForm = document.getElementById('edit-request-form');

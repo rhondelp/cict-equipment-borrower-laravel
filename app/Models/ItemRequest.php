@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class ItemRequest extends Model
 {
-    protected $fillable = ['user_id', 'equipment_id', 'quantity', 'status', 'requested_date', 'remarks', 'decision_reason', 'decided_at', 'decided_by', 'location_id'];
+    protected $fillable = ['user_id', 'equipment_id', 'quantity', 'status', 'requested_date', 'remarks', 'decision_reason', 'decided_at', 'decided_by', 'location_id', 'batch_code'];
 
     protected function casts(): array
     {

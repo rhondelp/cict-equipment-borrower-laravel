@@ -67,11 +67,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/admin/transaction/{id}/void', [BorrowTransactionController::class, 'void'])->name('admin.transaction.void');
         Route::delete('/admin/transaction/{id}', [BorrowTransactionController::class, 'destroy'])->name('admin.transaction.destroy');
         Route::post('/admin/transaction/check-in', [BorrowTransactionController::class, 'checkIn'])->name('admin.transaction.checkin');
+        Route::post('/admin/transaction/check-in-batch', [BorrowTransactionController::class, 'checkInBatch'])->name('admin.transaction.checkin.batch');
         Route::post('/send-email/{id}', [BorrowTransactionController::class, 'sendManualEmail']);
         Route::get('/admin/notifications', [NotificationController::class, 'index'])->name('admin.notifications');
         Route::get('/admin/request', [ItemRequestController::class, 'index'])->name('admin.request');
         Route::post('/admin/request/approve', [ItemRequestController::class, 'requestActions'])->name('admin.request.approve');
         Route::post('/admin/request/decline', [ItemRequestController::class, 'requestActions'])->name('admin.request.decline');
+        Route::post('/admin/request/batch/approve', [ItemRequestController::class, 'approveBatch'])->name('admin.request.batch.approve');
+        Route::post('/admin/request/batch/decline', [ItemRequestController::class, 'declineBatch'])->name('admin.request.batch.decline');
 
         Route::get('/admin/logs', [ReturnLogsController::class, 'index'])->name('admin.logs');
         Route::get('/admin/logs/item/{equipment}', [ReturnLogsController::class, 'itemHistory'])->name('admin.logs.item');
@@ -93,6 +96,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/borrower/request', [ItemRequestController::class, 'store'])->name('borrower.request.store');
         Route::put('/borrower/request', [ItemRequestController::class, 'update'])->name('borrower.request.update');
         Route::delete('/borrower/request/{id}', [ItemRequestController::class, 'destroy'])->name('borrower.request.destroy');
+        Route::delete('/borrower/request/batch/{code}', [ItemRequestController::class, 'destroyBatch'])->name('borrower.request.batch.destroy');
         Route::get('/borrower/transaction/{id}/receipt', [BorrowTransactionController::class, 'receipt'])->name('borrower.transaction.receipt');
     });
 

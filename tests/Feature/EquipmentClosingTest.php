@@ -145,7 +145,7 @@ class EquipmentClosingTest extends TestCase
         $list = $this->actingAs($this->admin)->get('/admin/equipment')->getContent();
         $this->assertStringContainsString('Closed — zero balance', $list);
 
-        $this->assertDoesNotMatchRegularExpression('/name="equipment_id" value="'.$paper->id.'"/',
+        $this->assertStringNotContainsString('name="items['.$paper->id.']"',
             $this->actingAs($this->student)->get('/borrower/dashboard')->getContent());
         $this->assertDoesNotMatchRegularExpression('/<option[^>]*value="'.$paper->id.'"[^>]*>\s*Bond paper/',
             $this->actingAs($this->admin)->get('/admin/transaction')->getContent());

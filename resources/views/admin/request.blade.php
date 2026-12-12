@@ -40,8 +40,12 @@
                 </p>
             </div>
 
-            @forelse ($pending as $request)
+            @forelse ($pending->groupBy(fn ($pendingRequest) => $pendingRequest->batch_code ?: 'single-'.$pendingRequest->id) as $groupKey => $group)
+                @if($group->count() > 1)
+                    @include('admin.request._batch', ['group' => $group, 'code' => $groupKey])
+                @else
                 @php
+                    $request = $group->first();
                     $equipment = $request->equipment;
                     $context = $queue[$request->id] ?? [];
                     $available = $context['available'] ?? 0;
@@ -141,6 +145,7 @@
                         {{ $request->remarks ?: 'No reason given for the request.' }}
                     </p>
                 </article>
+                @endif
             @empty
                 <div class="bg-white border rounded-xl border-neutral-200">
                     <x-ui.empty-state icon="fa-check" title="Queue is clear"
@@ -289,7 +294,11 @@ document.addEventListener('DOMContentLoaded', function () {
         document.addEventListener('click', function (event) {
             const trigger = event.target.closest('[data-decline-trigger]');
             if (!trigger) return;
-            document.getElementById('decline-id').value = trigger.dataset.id;
+            const idField = document.getElementById('decline-id');
+            const batch = trigger.dataset.batch || '';
+            form.action = batch ? @json(route('admin.request.batch.decline')) : @json(route('admin.request.decline'));
+            idField.name = batch ? 'batch_code' : 'id';
+            idField.value = batch || trigger.dataset.id;
             const summary = document.querySelector('#decline-modal [data-decline-summary]');
             if (summary) summary.textContent = trigger.dataset.summary || '';
             reason.value = '';

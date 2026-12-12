@@ -182,7 +182,7 @@ class EquipmentCategoryTest extends TestCase
 
         $html = $this->dashboard();
 
-        $this->assertMatchesRegularExpression('/value="'.$out->id.'" required disabled/', $html);
+        $this->assertMatchesRegularExpression('/type="checkbox" value="'.$out->id.'" disabled/', $html);
     }
 
     /* ---- borrower shelf panel ------------------------------------------ */

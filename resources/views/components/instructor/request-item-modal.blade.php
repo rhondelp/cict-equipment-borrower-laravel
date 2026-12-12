@@ -20,7 +20,7 @@
 
             <div class="px-6 pb-5 space-y-4">
                 <div>
-                    <span class="block text-base font-medium text-neutral-800">What do you need?</span>
+                    <span class="block text-base font-medium text-neutral-800">What do you need? <span class="text-sm font-normal text-neutral-600">tick one or more</span></span>
                     @php
                         $groups = $equipments
                             ->groupBy(fn ($item) => $item->category ?? '')
@@ -37,31 +37,56 @@
                                     </p>
                                 @endif
                                 @foreach ($items as $item)
-                                    @php $none = $item->available_quantity < 1; @endphp
-                                    <label class="flex items-center gap-3 rounded-lg border px-3 py-2.5 transition
-                                                  {{ $none ? 'cursor-not-allowed border-neutral-200 bg-neutral-50' : 'cursor-pointer border-neutral-300 hover:border-primary-300 has-[:checked]:border-primary-400 has-[:checked]:bg-primary-50' }}">
-                                        <input type="radio" name="equipment_id" value="{{ $item->id }}" required @disabled($none)
-                                               data-available="{{ $item->available_quantity }}"
-                                               data-loan-type="{{ $item->loan_type }}"
-                                               data-loan-note="{{ $item->borrowerReturnNote() }}"
-                                               class="w-4 h-4 shrink-0 accent-primary-600 request-equipment">
-                                        <span class="flex-1 min-w-0">
-                                            <span class="block text-base {{ $none ? 'text-neutral-500' : 'text-neutral-900' }}">{{ $item->equipment_name }}</span>
-                                            @if($item->brandModel())
-                                                <span class="block text-sm text-neutral-600" data-request-brand-model>{{ $item->brandModel() }}</span>
-                                            @endif
-                                            <x-admin.location-tag :location="$item->location" />
-                                            @unless($item->isReturnable())
-                                                <span class="flex items-center gap-1.5 text-sm text-neutral-700" data-request-row-note>
-                                                    <i class="text-xs fas {{ $item->isTimeLimited() ? 'fa-clock' : 'fa-box-open' }}" aria-hidden="true"></i>
-                                                    {{ $item->borrowerReturnNote() }}
-                                                </span>
-                                            @endunless
-                                        </span>
-                                        <span class="text-sm shrink-0 {{ $none ? 'text-danger-700' : 'text-neutral-600' }}">
-                                            {{ $none ? 'None left' : $item->available_quantity.' of '.$item->quantity.' free' }}
-                                        </span>
-                                    </label>
+                                    @php
+                                        $none = $item->available_quantity < 1;
+                                        $oldQty = old('items.'.$item->id);
+                                    @endphp
+                                    <div data-request-item="{{ $item->id }}" class="rounded-lg border transition {{ $none ? 'border-neutral-200 bg-neutral-50' : 'border-neutral-300 has-[:checked]:border-primary-400 has-[:checked]:bg-primary-50' }} @error('items.'.$item->id) !border-danger-400 @enderror">
+                                        <label class="flex items-center gap-3 px-3 py-2.5 {{ $none ? 'cursor-not-allowed' : 'cursor-pointer' }}">
+                                            <input type="checkbox" value="{{ $item->id }}" @disabled($none) @checked($oldQty !== null && ! $none)
+                                                   data-available="{{ $item->available_quantity }}"
+                                                   data-name="{{ $item->equipment_name }}"
+                                                   data-loan-type="{{ $item->loan_type }}"
+                                                   data-loan-note="{{ $item->borrowerReturnNote() }}"
+                                                   class="w-4 h-4 shrink-0 accent-primary-600 request-equipment">
+                                            <span class="flex-1 min-w-0">
+                                                <span class="block text-base {{ $none ? 'text-neutral-500' : 'text-neutral-900' }}">{{ $item->equipment_name }}</span>
+                                                @if($item->brandModel())
+                                                    <span class="block text-sm text-neutral-600" data-request-brand-model>{{ $item->brandModel() }}</span>
+                                                @endif
+                                                <x-admin.location-tag :location="$item->location" />
+                                                @unless($item->isReturnable())
+                                                    <span class="flex items-center gap-1.5 text-sm text-neutral-700" data-request-row-note>
+                                                        <i class="text-xs fas {{ $item->isTimeLimited() ? 'fa-clock' : 'fa-box-open' }}" aria-hidden="true"></i>
+                                                        {{ $item->borrowerReturnNote() }}
+                                                    </span>
+                                                @endunless
+                                            </span>
+                                            <span class="text-sm shrink-0 {{ $none ? 'text-danger-700' : 'text-neutral-600' }}">
+                                                {{ $none ? 'None left' : $item->available_quantity.' of '.$item->quantity.' free' }}
+                                            </span>
+                                        </label>
+                                        @unless($none)
+                                            <div data-request-stepper class="{{ $oldQty === null ? 'hidden' : 'flex' }} items-center gap-2 px-3 pb-3 pl-10">
+                                                <span class="text-sm text-neutral-700">How many</span>
+                                                <button type="button" data-request-step="-1" aria-label="Fewer {{ $item->equipment_name }}"
+                                                        class="grid w-9 h-9 bg-white border rounded-md shrink-0 place-items-center border-neutral-300 text-neutral-700 hover:bg-neutral-50">
+                                                    <i class="text-xs fas fa-minus" aria-hidden="true"></i>
+                                                </button>
+                                                <input type="number" name="items[{{ $item->id }}]" min="1" max="{{ $item->available_quantity }}"
+                                                       value="{{ $oldQty ?? 1 }}" @disabled($oldQty === null) aria-label="How many {{ $item->equipment_name }}"
+                                                       class="w-16 h-9 text-center text-base bg-white border rounded-md tabular-nums border-neutral-300 text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30">
+                                                <button type="button" data-request-step="1" aria-label="More {{ $item->equipment_name }}"
+                                                        class="grid w-9 h-9 bg-white border rounded-md shrink-0 place-items-center border-neutral-300 text-neutral-700 hover:bg-neutral-50">
+                                                    <i class="text-xs fas fa-plus" aria-hidden="true"></i>
+                                                </button>
+                                                <span class="text-sm text-neutral-600">max {{ $item->available_quantity }}</span>
+                                            </div>
+                                        @endunless
+                                        @error('items.'.$item->id)
+                                            <p class="px-3 pb-3 pl-10 text-sm font-medium text-danger-700" data-request-item-error>{{ $message }}</p>
+                                        @enderror
+                                    </div>
                                 @endforeach
                             </div>
                         @empty
@@ -75,29 +100,19 @@
                     </p>
                 </div>
 
-                <div>
-                    <label for="request-quantity" class="block text-base font-medium text-neutral-800">
-                        How many <span data-request-max class="text-sm font-normal text-neutral-600"></span>
-                    </label>
-                    <div class="flex items-center gap-2 mt-2">
-                        <button type="button" data-request-step="-1" aria-label="Fewer"
-                                class="grid w-12 border rounded-md h-12 shrink-0 place-items-center border-neutral-300 text-neutral-700 hover:bg-neutral-50">
-                            <i class="fas fa-minus" aria-hidden="true"></i>
-                        </button>
-                        <input type="number" id="request-quantity" name="quantity" min="1" value="1" required
-                               class="h-12 w-full min-w-0 rounded-md border border-neutral-300 px-4 text-center text-base tabular-nums text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30">
-                        <button type="button" data-request-step="1" aria-label="More"
-                                class="grid w-12 border rounded-md h-12 shrink-0 place-items-center border-neutral-300 text-neutral-700 hover:bg-neutral-50">
-                            <i class="fas fa-plus" aria-hidden="true"></i>
-                        </button>
-                    </div>
+                <div data-request-selected @if(! old('items')) hidden @endif>
+                    <p class="text-base font-medium text-neutral-800">Selected (<span data-request-count>0</span>) <span class="text-sm font-normal text-neutral-600">· up to 10 items</span></p>
+                    <ul data-request-selected-list class="flex flex-wrap gap-2 mt-2"></ul>
                 </div>
+                @error('items')
+                    <p class="text-sm font-medium text-danger-700" data-request-error>{{ $message }}</p>
+                @enderror
 
                 <div>
                     <label for="request-remarks" class="block text-base font-medium text-neutral-800">What is it for?</label>
                     <textarea id="request-remarks" name="remarks" rows="3" maxlength="1000"
                               placeholder="e.g. Capstone presentation dry run in AVR 2"
-                              class="mt-2 w-full rounded-md border border-neutral-300 px-4 py-3 text-base text-neutral-900 placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30"></textarea>
+                              class="mt-2 w-full rounded-md border border-neutral-300 px-4 py-3 text-base text-neutral-900 placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30">{{ old('remarks') }}</textarea>
                 </div>
 
                 <p data-request-preview class="flex items-center gap-2.5 rounded-lg bg-neutral-50 px-4 py-3 text-sm text-neutral-700">

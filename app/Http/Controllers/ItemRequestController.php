@@ -7,6 +7,7 @@ use App\Models\BorrowTransaction;
 use App\Models\Equipment;
 use App\Models\ItemRequest;
 use App\Models\Location;
+use App\Support\BatchCode;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -131,72 +132,7 @@ class ItemRequestController extends Controller
 
         if ($isApprove) {
             try {
-                [$loan, $closedItem] = DB::transaction(function () use ($itemRequest) {
-                    $equipment = Equipment::where('id', $itemRequest->equipment_id)->lockForUpdate()->firstOrFail();
-
-                    if ($equipment->isRetired()) {
-                        throw ValidationException::withMessages([
-                            'quantity' => $equipment->equipment_name.' has been retired and can no longer be lent out.',
-                        ]);
-                    }
-
-                    $shortMessage = 'Cannot approve — only '.$equipment->available_quantity.' of '.$equipment->equipment_name
-                        .' available and this request needs '.$itemRequest->quantity.'.';
-
-                    $itemRequest->status = 'Approved';
-                    $itemRequest->decided_at = now();
-                    $itemRequest->decided_by = Auth::id();
-                    $itemRequest->save();
-
-                    $schedule = match ($equipment->loan_type) {
-                        Equipment::LOAN_TIME_LIMITED => [
-                            'borrow_date' => now(),
-                            'return_date' => now()->addMinutes((int) config('office.time_limited_minutes', 60)),
-                            'timed' => true,
-                            'status' => 'Borrowed',
-                        ],
-                        Equipment::LOAN_NON_RETURNABLE => [
-                            'borrow_date' => Carbon::today(),
-                            'return_date' => null,
-                            'timed' => false,
-                            'status' => 'Issued',
-                        ],
-                        default => [
-                            'borrow_date' => Carbon::today(),
-                            'return_date' => Carbon::today()->addDays((int) config('office.loan_days', 1)),
-                            'timed' => false,
-                            'status' => 'Borrowed',
-                        ],
-                    };
-
-                    $loan = BorrowTransaction::create($schedule + [
-                        'user_id' => $itemRequest->user_id,
-                        'equipment_id' => $itemRequest->equipment_id,
-                        'quantity' => $itemRequest->quantity,
-                        'purpose' => $itemRequest->remarks ? mb_substr($itemRequest->remarks, 0, 250) : 'Approved item request #'.$itemRequest->id,
-                        'remarks' => $itemRequest->remarks,
-                        'class_schedule_id' => null,
-                    ]);
-                    $loan->setRelation('equipment', $equipment);
-                    $loan->setRelation('user', $itemRequest->user);
-
-                    $equipment->reserveStock($itemRequest->quantity, $shortMessage, $loan);
-
-                    ActivityLog::record('request_approved', [
-                        'loan' => $loan,
-                        'quantity' => $itemRequest->quantity,
-                        'status_from' => 'Pending',
-                        'status_to' => 'Approved',
-                        'details' => 'Approved request #'.$itemRequest->id.': '.ActivityLog::units($loan).' for '
-                            .($itemRequest->user->name ?? 'a deleted account').'.',
-                        'meta' => array_filter(['request_id' => $itemRequest->id, 'remarks' => $itemRequest->remarks]),
-                    ]);
-                    ActivityLog::recordHandover($loan, ['meta' => ['request_id' => $itemRequest->id]]);
-
-                    $closedItem = $equipment->closeIfDepleted();
-
-                    return [$loan, $closedItem];
-                });
+                [$loan, $closedItem] = DB::transaction(fn () => $this->approveRequest($itemRequest));
             } catch (ValidationException $e) {
                 return back()->withErrors($e->errors())->withInput();
             }
@@ -215,21 +151,7 @@ class ItemRequestController extends Controller
         }
 
         if ($isDecline) {
-            $itemRequest->status = 'Declined';
-            $itemRequest->decision_reason = $validated['reason'];
-            $itemRequest->decided_at = now();
-            $itemRequest->decided_by = Auth::id();
-            $itemRequest->save();
-
-            ActivityLog::record('request_declined', [
-                'subject' => $itemRequest->user,
-                'equipment' => $itemRequest->equipment,
-                'quantity' => $itemRequest->quantity,
-                'status_from' => 'Pending',
-                'status_to' => 'Declined',
-                'details' => 'Declined: '.$validated['reason'],
-                'meta' => ['request_id' => $itemRequest->id, 'reason' => $validated['reason']],
-            ]);
+            $this->declineRequest($itemRequest, $validated['reason']);
 
             return back()->with('success', 'Declined. '.($itemRequest->user->name ?? 'The borrower').' will see your reason.');
         }
@@ -239,16 +161,36 @@ class ItemRequestController extends Controller
 
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'equipment_id' => 'required|exists:equipment,id',
-            'quantity' => 'required|integer|min:1',
-            'remarks' => 'nullable|string|max:1000',
-        ]);
+        $multi = $request->has('items');
 
+        if ($multi) {
+            $validated = $request->validate([
+                'items' => 'required|array|min:1|max:10',
+                'items.*' => 'required|integer|min:1',
+                'remarks' => 'nullable|string|max:1000',
+            ], [
+                'items.required' => 'Choose at least one item.',
+                'items.min' => 'Choose at least one item.',
+                'items.max' => 'Ask for at most 10 items in one request.',
+                'items.*.required' => 'Say how many.',
+                'items.*.integer' => 'Enter a whole number.',
+                'items.*.min' => 'Ask for at least one.',
+            ]);
+            $items = collect($validated['items'])->mapWithKeys(fn ($quantity, $id) => [(int) $id => (int) $quantity]);
+        } else {
+            $validated = $request->validate([
+                'equipment_id' => 'required|exists:equipment,id',
+                'quantity' => 'required|integer|min:1',
+                'remarks' => 'nullable|string|max:1000',
+            ]);
+            $items = collect([(int) $validated['equipment_id'] => (int) $validated['quantity']]);
+        }
+
+        $globalKey = $multi ? 'items' : 'quantity';
         $borrower = Auth::user();
         if ($borrower && $borrower->isSuspended()) {
             return back()->withErrors([
-                'quantity' => 'Borrowing is suspended on your account'
+                $globalKey => 'Borrowing is suspended on your account'
                     .($borrower->suspension_reason ? ' — '.$borrower->suspension_reason : '')
                     .'. Speak to the equipment office.',
             ])->withInput();
@@ -262,40 +204,90 @@ class ItemRequestController extends Controller
 
         if ($overdue) {
             return back()->withErrors([
-                'quantity' => 'You have an overdue item — '.($overdue->equipment->equipment_name ?? 'equipment')
+                $globalKey => 'You have an overdue item — '.($overdue->equipment->equipment_name ?? 'equipment')
                     .', due '.$overdue->return_date->format($overdue->timed ? 'M j, g:i A' : 'M j')
                     .'. Return it before requesting more.',
             ])->withInput();
         }
 
-        $equipment = Equipment::findOrFail($validated['equipment_id']);
-
-        if ($error = $this->availabilityError($equipment, $validated['quantity'])) {
-            return back()->withErrors(['quantity' => $error])->withInput();
+        $equipment = Equipment::whereIn('id', $items->keys())->get()->keyBy('id');
+        $errors = [];
+        foreach ($items as $id => $quantity) {
+            $error = $equipment->has($id) ? $this->availabilityError($equipment[$id], $quantity) : 'That item no longer exists.';
+            if ($error) {
+                $errors[$multi ? 'items.'.$id : 'quantity'] = $error;
+            }
+        }
+        if ($errors !== []) {
+            return back()->withErrors($errors)->withInput();
         }
 
-        $itemRequest = ItemRequest::create([
-            'user_id' => Auth::id(),
-            'equipment_id' => $validated['equipment_id'],
-            'quantity' => $validated['quantity'],
-            'status' => 'Pending',
-            'requested_date' => Carbon::now()->toDateString(),
-            'remarks' => $validated['remarks'] ?? null,
-        ]);
+        $created = DB::transaction(function () use ($items, $equipment, $validated, $borrower) {
+            $batch = $items->count() > 1 ? BatchCode::next() : null;
 
-        ActivityLog::record('request_submitted', [
-            'subject' => $borrower,
-            'equipment' => $equipment,
-            'quantity' => (int) $itemRequest->quantity,
-            'status_to' => 'Pending',
-            'details' => 'Requested '.$itemRequest->quantity.' × '.$equipment->equipment_name.'.',
-            'meta' => array_filter(['request_id' => $itemRequest->id, 'remarks' => $itemRequest->remarks]),
-        ]);
+            return $items->map(function ($quantity, $id) use ($equipment, $validated, $borrower, $batch) {
+                $itemRequest = ItemRequest::create([
+                    'user_id' => Auth::id(),
+                    'equipment_id' => $id,
+                    'quantity' => $quantity,
+                    'status' => 'Pending',
+                    'requested_date' => Carbon::now()->toDateString(),
+                    'remarks' => $validated['remarks'] ?? null,
+                    'batch_code' => $batch,
+                ]);
+
+                ActivityLog::record('request_submitted', [
+                    'subject' => $borrower,
+                    'equipment' => $equipment[$id],
+                    'quantity' => (int) $quantity,
+                    'status_to' => 'Pending',
+                    'batch_code' => $batch,
+                    'details' => 'Requested '.$quantity.' × '.$equipment[$id]->equipment_name.'.',
+                    'meta' => array_filter(['request_id' => $itemRequest->id, 'remarks' => $itemRequest->remarks]),
+                ]);
+
+                return $itemRequest;
+            })->values();
+        });
+
+        $names = $created->map(fn ($itemRequest) => $itemRequest->quantity.' × '.$equipment[$itemRequest->equipment_id]->equipment_name);
 
         return redirect()
             ->back()
-            ->with('success', 'Request sent — '.$validated['quantity'].' × '.$equipment->equipment_name
+            ->with('success', 'Request sent — '.($created->count() > 1 ? $created->count().' items ('.$names->join(', ').')' : $names->first())
                 .'. Nothing is held for you until an admin approves it.');
+    }
+
+    public function destroyBatch(string $code)
+    {
+        $requests = ItemRequest::with('equipment')
+            ->where('batch_code', $code)
+            ->where('user_id', Auth::id())
+            ->where('status', 'Pending')
+            ->get();
+
+        if ($requests->isEmpty()) {
+            return back()->with('error', 'Nothing in that request is still waiting — it stays in your history.');
+        }
+
+        DB::transaction(function () use ($requests) {
+            foreach ($requests as $itemRequest) {
+                $itemRequest->delete();
+                ActivityLog::record('request_cancelled', [
+                    'subject' => Auth::user(),
+                    'equipment' => $itemRequest->equipment,
+                    'quantity' => $itemRequest->quantity,
+                    'status_from' => 'Pending',
+                    'status_to' => 'Cancelled',
+                    'batch_code' => $itemRequest->batch_code,
+                    'details' => 'Withdrew request #'.$itemRequest->id.' for '.$itemRequest->quantity.' × '
+                        .($itemRequest->equipment->equipment_name ?? 'item').' with the rest of the request.',
+                    'meta' => ['request_id' => $itemRequest->id],
+                ]);
+            }
+        });
+
+        return back()->with('success', 'Withdrew your request for '.$requests->count().' '.str('item')->plural($requests->count()).'.');
     }
 
     public function update(Request $request, ItemRequest $itemRequest)
@@ -333,6 +325,7 @@ class ItemRequestController extends Controller
                 'quantity' => (int) $itemRequest->quantity,
                 'status_from' => 'Pending',
                 'status_to' => 'Pending',
+                'batch_code' => $itemRequest->batch_code,
                 'details' => 'Changed request #'.$itemRequest->id.': '.ActivityLog::changeWords($changes).'.',
                 'meta' => ['request_id' => $itemRequest->id, 'changes' => $changes],
             ]);
@@ -363,6 +356,7 @@ class ItemRequestController extends Controller
             'quantity' => $itemRequest->quantity,
             'status_from' => 'Pending',
             'status_to' => 'Cancelled',
+            'batch_code' => $itemRequest->batch_code,
             'details' => 'Withdrew request #'.$itemRequest->id.' for '.$itemRequest->quantity.' × '.$name.'.',
             'meta' => ['request_id' => $itemRequest->id],
         ]);
@@ -370,6 +364,170 @@ class ItemRequestController extends Controller
         return redirect()
             ->back()
             ->with('success', 'Withdrew your request for '.$name.'.');
+    }
+
+    // Runs inside the caller's transaction; throws ValidationException when the line cannot be filled.
+    private function approveRequest(ItemRequest $itemRequest): array
+    {
+        if (! $itemRequest->isPending()) {
+            throw ValidationException::withMessages(['quantity' => 'This request was already '.strtolower($itemRequest->status).'.']);
+        }
+
+        $equipment = Equipment::where('id', $itemRequest->equipment_id)->lockForUpdate()->firstOrFail();
+
+        if ($equipment->isRetired()) {
+            throw ValidationException::withMessages([
+                'quantity' => $equipment->equipment_name.' has been retired and can no longer be lent out.',
+            ]);
+        }
+
+        $shortMessage = 'Cannot approve — only '.$equipment->available_quantity.' of '.$equipment->equipment_name
+            .' available and this request needs '.$itemRequest->quantity.'.';
+
+        $itemRequest->status = 'Approved';
+        $itemRequest->decided_at = now();
+        $itemRequest->decided_by = Auth::id();
+        $itemRequest->save();
+
+        $schedule = match ($equipment->loan_type) {
+            Equipment::LOAN_TIME_LIMITED => [
+                'borrow_date' => now(),
+                'return_date' => now()->addMinutes((int) config('office.time_limited_minutes', 60)),
+                'timed' => true,
+                'status' => 'Borrowed',
+            ],
+            Equipment::LOAN_NON_RETURNABLE => [
+                'borrow_date' => Carbon::today(),
+                'return_date' => null,
+                'timed' => false,
+                'status' => 'Issued',
+            ],
+            default => [
+                'borrow_date' => Carbon::today(),
+                'return_date' => Carbon::today()->addDays((int) config('office.loan_days', 1)),
+                'timed' => false,
+                'status' => 'Borrowed',
+            ],
+        };
+
+        $loan = BorrowTransaction::create($schedule + [
+            'user_id' => $itemRequest->user_id,
+            'equipment_id' => $itemRequest->equipment_id,
+            'quantity' => $itemRequest->quantity,
+            'purpose' => $itemRequest->remarks ? mb_substr($itemRequest->remarks, 0, 250) : 'Approved item request #'.$itemRequest->id,
+            'remarks' => $itemRequest->remarks,
+            'class_schedule_id' => null,
+            'batch_code' => $itemRequest->batch_code,
+        ]);
+        $loan->setRelation('equipment', $equipment);
+        $loan->setRelation('user', $itemRequest->user);
+
+        $equipment->reserveStock($itemRequest->quantity, $shortMessage, $loan);
+
+        ActivityLog::record('request_approved', [
+            'loan' => $loan,
+            'quantity' => $itemRequest->quantity,
+            'status_from' => 'Pending',
+            'status_to' => 'Approved',
+            'details' => 'Approved request #'.$itemRequest->id.': '.ActivityLog::units($loan).' for '
+                .($itemRequest->user->name ?? 'a deleted account').'.',
+            'meta' => array_filter(['request_id' => $itemRequest->id, 'remarks' => $itemRequest->remarks]),
+        ]);
+        ActivityLog::recordHandover($loan, ['meta' => ['request_id' => $itemRequest->id]]);
+
+        $closedItem = $equipment->closeIfDepleted();
+
+        return [$loan, $closedItem];
+    }
+
+    private function declineRequest(ItemRequest $itemRequest, string $reason): void
+    {
+        $itemRequest->status = 'Declined';
+        $itemRequest->decision_reason = $reason;
+        $itemRequest->decided_at = now();
+        $itemRequest->decided_by = Auth::id();
+        $itemRequest->save();
+
+        ActivityLog::record('request_declined', [
+            'subject' => $itemRequest->user,
+            'equipment' => $itemRequest->equipment,
+            'quantity' => $itemRequest->quantity,
+            'status_from' => 'Pending',
+            'status_to' => 'Declined',
+            'batch_code' => $itemRequest->batch_code,
+            'details' => 'Declined: '.$reason,
+            'meta' => ['request_id' => $itemRequest->id, 'reason' => $reason],
+        ]);
+    }
+
+    public function approveBatch(Request $request)
+    {
+        $code = $request->validate(['batch_code' => 'required|string|max:20'])['batch_code'];
+
+        try {
+            $result = DB::transaction(function () use ($code) {
+                $lines = ItemRequest::with(['equipment', 'user'])
+                    ->where('batch_code', $code)
+                    ->where('status', 'Pending')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($lines->isEmpty()) {
+                    throw ValidationException::withMessages(['batch' => 'Nothing in that request is still waiting.']);
+                }
+
+                $notices = '';
+                foreach ($lines as $line) {
+                    try {
+                        [$loan, $closed] = $this->approveRequest($line);
+                    } catch (ValidationException $e) {
+                        throw ValidationException::withMessages(['batch' => 'Nothing was approved — '
+                            .($line->equipment->equipment_name ?? 'an item').' ×'.$line->quantity.': '
+                            .collect($e->errors())->flatten()->first()]);
+                    }
+                    $notices .= $closed ? $loan->equipment->closedNotice() : '';
+                }
+
+                return [$lines, $notices];
+            });
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        [$lines, $notices] = $result;
+
+        return back()->with('success', 'Approved all '.$lines->count().' items for '
+            .($lines->first()->user->name ?? 'the borrower').'.'.$notices);
+    }
+
+    public function declineBatch(Request $request)
+    {
+        $validated = $request->validate([
+            'batch_code' => 'required|string|max:20',
+            'reason' => 'required|string|min:5|max:500',
+        ], [
+            'reason.required' => 'Say why you are declining — the borrower sees this.',
+            'reason.min' => 'Give the borrower a usable reason (at least 5 characters).',
+        ]);
+
+        $lines = DB::transaction(function () use ($validated) {
+            $lines = ItemRequest::with(['equipment', 'user'])
+                ->where('batch_code', $validated['batch_code'])
+                ->where('status', 'Pending')
+                ->lockForUpdate()
+                ->get();
+            $lines->each(fn ($line) => $this->declineRequest($line, $validated['reason']));
+
+            return $lines;
+        });
+
+        if ($lines->isEmpty()) {
+            return back()->with('error', 'Nothing in that request is still waiting.');
+        }
+
+        return back()->with('success', 'Declined all '.$lines->count().' items. '
+            .($lines->first()->user->name ?? 'The borrower').' will see your reason.');
     }
 
     private function availabilityError(Equipment $equipment, int $quantity): ?string

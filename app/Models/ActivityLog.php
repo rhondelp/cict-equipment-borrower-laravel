@@ -107,8 +107,12 @@ class ActivityLog extends Model
         $equipment = $attrs['equipment'] ?? $loan?->equipment;
         $subject = $attrs['subject'] ?? $loan?->user;
         $actor = array_key_exists('actor', $attrs) ? $attrs['actor'] : auth()->user();
+        $batch = $attrs['batch_code'] ?? $loan?->batch_code;
 
-        unset($attrs['loan'], $attrs['equipment'], $attrs['subject'], $attrs['actor']);
+        unset($attrs['loan'], $attrs['equipment'], $attrs['subject'], $attrs['actor'], $attrs['batch_code']);
+        if ($batch) {
+            $attrs['meta'] = ($attrs['meta'] ?? []) + ['batch_code' => $batch];
+        }
 
         $log = new self(array_merge([
             'occurred_at' => now(),

@@ -242,7 +242,30 @@ class AuthenticateUser extends Controller
             ];
         }
 
-        foreach ($requests->where('status', 'Pending') as $request) {
+        $pending = $requests->where('status', 'Pending')->sortBy('id')
+            ->groupBy(fn ($request) => $request->batch_code ?: 'single-'.$request->id);
+
+        foreach ($pending->filter(fn ($group) => $group->count() > 1) as $code => $group) {
+            $first = $group->first();
+            $agenda[] = [
+                'kind' => 'pending',
+                'rank' => 3,
+                'date' => $first->requested_date,
+                'tag' => 'Waiting',
+                'tone' => 'warning',
+                'title' => $group->count().' items requested together',
+                'lines' => $group->values()->all(),
+                'batch' => $code,
+                'when' => 'sent '.($first->requested_date?->diffForHumans() ?? 'recently'),
+                'detail' => ($first->remarks ? $first->remarks.'. ' : '')
+                    .'Nothing is held for you until an admin approves it.',
+                'action' => 'Withdraw',
+                'url' => null,
+                'id' => $first->id,
+            ];
+        }
+
+        foreach ($pending->filter(fn ($group) => $group->count() === 1)->map->first() as $request) {
             $agenda[] = [
                 'kind' => 'pending',
                 'rank' => 3,

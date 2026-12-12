@@ -11,6 +11,7 @@ use App\Models\Location;
 use App\Models\Notification;
 use App\Models\ReturnLog;
 use App\Models\User;
+use App\Support\BatchCode;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -92,53 +93,7 @@ class BorrowTransactionController extends Controller
 
         try {
             $transaction = DB::transaction(function () use ($validated, &$lateLabel) {
-                $transaction = BorrowTransaction::where('id', $validated['id'])->lockForUpdate()->firstOrFail();
-
-                if ($transaction->isVoided()) {
-                    throw ValidationException::withMessages(['id' => 'This borrow was voided and cannot be checked in.']);
-                }
-                if ($transaction->isReturned()) {
-                    throw ValidationException::withMessages(['id' => 'This borrow is already checked in.']);
-                }
-                if ($transaction->isIssued()) {
-                    throw ValidationException::withMessages([
-                        'id' => 'This item was issued, not lent, so nothing is due back to check in. Void the record if it was entered by mistake.',
-                    ]);
-                }
-
-                $lateLabel = $transaction->isOverdue() ? $transaction->timingLabel() : null;
-                $statusBefore = ActivityLog::loanStatus($transaction);
-
-                $equipment = Equipment::where('id', $transaction->equipment_id)->lockForUpdate()->firstOrFail();
-                $equipment->releaseStock($transaction->quantity, $transaction);
-
-                $returnLog = ReturnLog::create([
-                    'borrow_transaction_id' => $transaction->id,
-                    'return_date' => now(),
-                    'condition' => $validated['condition'],
-                    'remarks' => ($validated['remarks'] ?? null) ?: null,
-                    'user_id' => auth()->id(),
-                ]);
-
-                $transaction->status = 'Returned';
-                $transaction->save();
-
-                ActivityLog::record('loan_checked_in', [
-                    'loan' => $transaction,
-                    'quantity' => $transaction->quantity,
-                    'status_from' => $statusBefore,
-                    'status_to' => 'Returned',
-                    'details' => 'Checked in '.ActivityLog::units($transaction).' from '.($transaction->user->name ?? 'a deleted account')
-                        .' in '.$validated['condition'].' condition'.($lateLabel ? ', '.$lateLabel : '').'.',
-                    'meta' => array_filter([
-                        'condition' => $validated['condition'],
-                        'remarks' => $returnLog->remarks,
-                        'return_log_id' => $returnLog->id,
-                        'late' => $lateLabel,
-                    ]),
-                ]);
-
-                return $transaction;
+                return $this->checkInRow((int) $validated['id'], $validated['condition'], $validated['remarks'] ?? null, $lateLabel);
             });
         } catch (ValidationException $e) {
             return redirect()->back()->withErrors($e->errors());
@@ -149,6 +104,100 @@ class BorrowTransactionController extends Controller
 
         return redirect()->back()->with('success', 'Checked in — '.$transaction->quantity.' × '
             .($transaction->equipment->equipment_name ?? 'item').' back on the shelf.'.$late);
+    }
+
+    // Runs inside the caller's transaction; throws ValidationException when the row cannot be checked in.
+    private function checkInRow(int $id, string $condition, ?string $remarks, ?string &$lateLabel): BorrowTransaction
+    {
+        $transaction = BorrowTransaction::where('id', $id)->lockForUpdate()->firstOrFail();
+
+        if ($transaction->isVoided()) {
+            throw ValidationException::withMessages(['id' => 'This borrow was voided and cannot be checked in.']);
+        }
+        if ($transaction->isReturned()) {
+            throw ValidationException::withMessages(['id' => 'This borrow is already checked in.']);
+        }
+        if ($transaction->isIssued()) {
+            throw ValidationException::withMessages([
+                'id' => 'This item was issued, not lent, so nothing is due back to check in. Void the record if it was entered by mistake.',
+            ]);
+        }
+
+        $lateLabel = $transaction->isOverdue() ? $transaction->timingLabel() : null;
+        $statusBefore = ActivityLog::loanStatus($transaction);
+
+        $equipment = Equipment::where('id', $transaction->equipment_id)->lockForUpdate()->firstOrFail();
+        $equipment->releaseStock($transaction->quantity, $transaction);
+
+        $returnLog = ReturnLog::create([
+            'borrow_transaction_id' => $transaction->id,
+            'return_date' => now(),
+            'condition' => $condition,
+            'remarks' => $remarks ?: null,
+            'user_id' => auth()->id(),
+        ]);
+
+        $transaction->status = 'Returned';
+        $transaction->save();
+
+        ActivityLog::record('loan_checked_in', [
+            'loan' => $transaction,
+            'quantity' => $transaction->quantity,
+            'status_from' => $statusBefore,
+            'status_to' => 'Returned',
+            'details' => 'Checked in '.ActivityLog::units($transaction).' from '.($transaction->user->name ?? 'a deleted account')
+                .' in '.$condition.' condition'.($lateLabel ? ', '.$lateLabel : '').'.',
+            'meta' => array_filter([
+                'condition' => $condition,
+                'remarks' => $returnLog->remarks,
+                'return_log_id' => $returnLog->id,
+                'late' => $lateLabel,
+            ]),
+        ]);
+
+        return $transaction;
+    }
+
+    public function checkInBatch(Request $request)
+    {
+        $conditions = implode(',', array_merge(ReturnLog::CONDITIONS, ReturnLog::LEGACY_CONDITIONS));
+        $validated = $request->validate([
+            'batch_code' => 'required|string|max:20',
+            'items' => 'required|array|min:1',
+            'items.*.condition' => 'required|in:'.$conditions,
+            'items.*.remarks' => 'nullable|string|max:255',
+        ]);
+
+        foreach ($validated['items'] as $id => $line) {
+            if ($line['condition'] !== 'Good' && blank($line['remarks'] ?? null)) {
+                return back()->withErrors(["items.{$id}.remarks" => 'Describe the problem for each item that did not come back in good condition.']);
+            }
+        }
+
+        try {
+            $checked = DB::transaction(function () use ($validated) {
+                $open = BorrowTransaction::where('batch_code', $validated['batch_code'])->out()->pluck('id')->all();
+                $ids = array_map('intval', array_keys($validated['items']));
+                if ($open === [] || array_diff($open, $ids) !== [] || array_diff($ids, $open) !== []) {
+                    throw ValidationException::withMessages(['items' => 'The list is out of date — reload the page and try again.']);
+                }
+
+                return collect($validated['items'])->map(function ($line, $id) {
+                    $late = null;
+                    $transaction = $this->checkInRow((int) $id, $line['condition'], $line['remarks'] ?? null, $late);
+
+                    return [$transaction, $line['condition']];
+                })->values();
+            });
+        } catch (ValidationException $e) {
+            return redirect()->back()->withErrors($e->errors());
+        }
+
+        $problems = $checked->filter(fn ($row) => $row[1] !== 'Good')->count();
+
+        return redirect()->back()->with('success', 'Checked in all '.$checked->count().' items from '
+            .($checked->first()[0]->user->name ?? 'the borrower').'.'
+            .($problems > 0 ? ' '.$problems.' '.str('item')->plural($problems).' logged for follow-up in Return Logs.' : ''));
     }
 
     public function store(Request $request)
@@ -183,6 +232,7 @@ class BorrowTransactionController extends Controller
                 [$borrowAt, $dueAt] = $this->handoverMoments($items, $validated['borrow_date'], $validated['return_date'] ?? null);
 
                 $tally = ['out' => 0, 'issued' => 0, 'timed' => false, 'closed' => []];
+                $batch = count(array_unique($validated['equipment'])) > 1 ? BatchCode::next() : null;
 
                 foreach ($validated['equipment'] as $equipmentId) {
                     if (! isset($validated['quantities'][$equipmentId])) {
@@ -213,6 +263,7 @@ class BorrowTransactionController extends Controller
                         'status' => $issued ? 'Issued' : 'Borrowed',
                         'remarks' => $validated['remarks'] ?? null,
                         'class_schedule_id' => $validated['class_schedule_id'] ?? null,
+                        'batch_code' => $batch,
                     ]);
                     $loan->setRelation('equipment', $equipment);
 

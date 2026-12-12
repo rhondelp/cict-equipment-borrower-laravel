@@ -9,7 +9,7 @@ use Illuminate\Support\Carbon;
 
 class BorrowTransaction extends Model
 {
-    protected $fillable = ['user_id', 'equipment_id', 'borrow_date', 'return_date', 'quantity', 'purpose', 'status', 'remarks', 'class_schedule_id', 'voided_at', 'void_reason', 'timed', 'location_id'];
+    protected $fillable = ['user_id', 'equipment_id', 'borrow_date', 'return_date', 'quantity', 'purpose', 'status', 'remarks', 'class_schedule_id', 'voided_at', 'void_reason', 'timed', 'location_id', 'batch_code'];
 
     protected function casts(): array
     {
@@ -177,6 +177,10 @@ class BorrowTransaction extends Model
 
     public function bookingKey(): string
     {
+        if ($this->batch_code) {
+            return 'batch|'.$this->batch_code;
+        }
+
         return $this->bookingMoment($this->borrow_date).'|'.$this->bookingMoment($this->return_date).'|'.trim((string) $this->purpose);
     }
 
@@ -187,6 +191,15 @@ class BorrowTransaction extends Model
 
     public function bookingLoans()
     {
+        if ($this->batch_code) {
+            return static::with('equipment')
+                ->where('batch_code', $this->batch_code)
+                ->where('user_id', $this->user_id)
+                ->whereNull('voided_at')
+                ->orderBy('id')
+                ->get();
+        }
+
         return static::with('equipment')
             ->where('user_id', $this->user_id)
             ->whereNull('voided_at')
