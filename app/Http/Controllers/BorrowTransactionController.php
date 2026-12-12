@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\BorrowTransaction;
 use App\Models\ClassSchedule;
 use App\Models\Equipment;
+use App\Models\Location;
 use App\Models\Notification;
 use App\Models\ReturnLog;
 use App\Models\User;
@@ -19,9 +20,12 @@ use Illuminate\Validation\ValidationException;
 
 class BorrowTransactionController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $transactions = BorrowTransaction::with(['user', 'equipment', 'classSchedule.instructor', 'returnLog', 'reminders'])
+        $locationFilter = Location::rememberedFilter($request);
+        $locations = Location::forFilter();
+        $transactions = BorrowTransaction::with(['user', 'equipment', 'location', 'classSchedule.instructor', 'returnLog', 'reminders'])
+            ->when($locationFilter, fn ($query) => $query->where('location_id', $locationFilter))
             ->orderByDesc('borrow_date')
             ->orderByDesc('id')
             ->get();
@@ -39,7 +43,7 @@ class BorrowTransactionController extends Controller
             })
             ->get();
 
-        return view('admin.transaction', compact('transactions', 'users', 'equipment', 'classSchedules'));
+        return view('admin.transaction', compact('transactions', 'users', 'equipment', 'classSchedules', 'locations', 'locationFilter'));
     }
 
     private function queueRank(BorrowTransaction $transaction): int

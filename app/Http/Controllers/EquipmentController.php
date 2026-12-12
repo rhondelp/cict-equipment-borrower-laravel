@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\Equipment;
+use App\Models\Location;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -11,17 +12,25 @@ use Illuminate\Validation\Rule;
 
 class EquipmentController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $equipment = $this->withLoanAggregates()->orderBy('equipment_name')->get();
+        $locationFilter = Location::rememberedFilter($request);
+        $equipment = $this->withLoanAggregates()
+            ->with('location')
+            ->when($locationFilter, fn ($query) => $query->where('location_id', $locationFilter))
+            ->orderBy('equipment_name')
+            ->get();
         $categories = Equipment::categoriesInUse();
+        $locations = Location::forFilter();
 
-        return view('admin.equipment', compact('equipment', 'categories'));
+        return view('admin.equipment', compact('equipment', 'categories', 'locations', 'locationFilter'));
     }
 
     public function store(Request $request)
     {
-        $request->mergeIfMissing(['loan_type' => Equipment::LOAN_RETURNABLE, 'unit' => Equipment::DEFAULT_UNIT]);
+        $request->mergeIfMissing([
+            'loan_type' => Equipment::LOAN_RETURNABLE, 'unit' => Equipment::DEFAULT_UNIT, 'location_id' => Location::defaultId(),
+        ]);
 
         $validated = $request->validate([
             'equipment_name' => 'required|string|max:255',
@@ -30,6 +39,10 @@ class EquipmentController extends Controller
             'loan_type' => ['required', Rule::in(array_keys(Equipment::LOAN_TYPES))],
             'quantity' => 'required|integer|min:1',
             'unit' => 'required|string|max:20',
+            'location_id' => ['required', 'integer', Rule::exists('locations', 'id')->whereNull('deactivated_at')],
+        ], [
+            'location_id.required' => 'Choose the laboratory or office this item belongs to.',
+            'location_id.exists' => 'Choose an active laboratory or office.',
         ]);
         $validated['category'] = Equipment::canonicalCategory($validated['category'] ?? null);
         $validated += $this->validatedDetails($request);
@@ -224,6 +237,94 @@ class EquipmentController extends Controller
             .$equipment->equipment_name.' on '.$performedOn->format('M j').'. Stock is unchanged.');
     }
 
+    public function transfer(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'location_id' => ['required', 'integer', Rule::exists('locations', 'id')->whereNull('deactivated_at')],
+            'quantity' => 'required|integer|min:1',
+            'reason' => 'required|string|min:5|max:500',
+        ], [
+            'location_id.required' => 'Choose where the units are going.',
+            'location_id.exists' => 'Choose an active laboratory or office.',
+            'quantity.required' => 'Say how many units are moving.',
+            'quantity.min' => 'Move at least one unit.',
+            'reason.required' => 'Say why the units are moving — it stays in the log.',
+            'reason.min' => 'Give a reason of at least 5 characters.',
+            'reason.max' => 'Keep the reason to 500 characters.',
+        ]);
+
+        $result = DB::transaction(function () use ($validated, $id) {
+            $source = Equipment::whereKey($id)->lockForUpdate()->firstOrFail();
+            $quantity = (int) $validated['quantity'];
+            $from = Location::find($source->location_id);
+            $to = Location::findOrFail($validated['location_id']);
+
+            if ($source->isRetired()) {
+                return ['error' => $source->equipment_name.' is retired. Restore it before transferring it.'];
+            }
+            if ($to->id === $source->location_id) {
+                return ['field' => 'location_id', 'error' => $source->equipment_name.' is already in '.$to->name.'.'];
+            }
+
+            $out = $source->unitsOut();
+            $issued = $source->unitsIssued();
+            $movable = max(0, $source->quantity - $out - $issued);
+            if ($quantity > $movable) {
+                return ['error' => 'Only '.$movable.' of '.$source->quantity.' '.$source->unit.' of '.$source->equipment_name
+                    .' can move: '.collect([$out > 0 ? $out.' out with borrowers' : null, $issued > 0 ? $issued.' issued' : null])
+                        ->filter()->join(' and ').($out + $issued > 0 ? '. Check them in first or move fewer.' : '.')];
+            }
+
+            if ($quantity === (int) $source->quantity) {
+                $source->location_id = $to->id;
+                $source->save();
+                $target = $source;
+            } else {
+                $source->quantity -= $quantity;
+                $source->reserveStock($quantity);
+
+                $target = Equipment::findMatch($source, $to->id);
+                if ($target) {
+                    $target->quantity += $quantity;
+                    $target->releaseStock($quantity);
+                } else {
+                    $target = new Equipment($source->only([
+                        'equipment_name', 'description', 'category', 'loan_type', 'unit',
+                        'brand', 'model', 'specifications', 'date_acquired',
+                    ]) + ['quantity' => $quantity, 'location_id' => $to->id]);
+                    $target->available_quantity = $quantity;
+                    $target->status = $target->lendableStatus();
+                    $target->save();
+                }
+            }
+
+            ActivityLog::record('equipment_transferred', [
+                'equipment' => $source,
+                'quantity' => $quantity,
+                'details' => 'Moved '.$quantity.' '.$source->unit.' of '.$source->equipment_name.' from '
+                    .($from->name ?? 'no location').' to '.$to->name.': '.$validated['reason'],
+                'meta' => [
+                    'from_location_id' => $from?->id, 'from' => $from?->name,
+                    'to_location_id' => $to->id, 'to' => $to->name,
+                    'reason' => $validated['reason'],
+                    'whole_record' => $target->is($source),
+                    'target_equipment_id' => $target->id,
+                ],
+            ]);
+
+            return ['message' => $target->is($source)
+                ? $source->equipment_name.' moved to '.$to->name.'.'
+                : $quantity.' '.$source->unit.' of '.$source->equipment_name.' moved to '.$to->name.'; '
+                    .$source->quantity.' '.($source->quantity === 1 ? 'stays' : 'stay').' in '.($from->name ?? 'the old location').'.'];
+        });
+
+        if (isset($result['error'])) {
+            return redirect()->back()->withErrors([$result['field'] ?? 'quantity' => $result['error']])->withInput();
+        }
+
+        return redirect()->back()->with('success', $result['message']);
+    }
+
     public function destroy($id)
     {
         $equipment = Equipment::findOrFail($id);
@@ -270,6 +371,7 @@ class EquipmentController extends Controller
             'loan_type' => $equipment->loanTypeLabel(),
             'quantity' => $equipment->quantity,
             'unit' => $equipment->unit,
+            'location' => $equipment->location_id ? Location::whereKey($equipment->location_id)->value('name') : null,
             'available_quantity' => $equipment->available_quantity,
             'brand' => $equipment->brand,
             'model' => $equipment->model,

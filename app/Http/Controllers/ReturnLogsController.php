@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\Equipment;
+use App\Models\Location;
 use App\Models\ReturnLog;
 use App\Models\ReturnLogNote;
 use Illuminate\Http\Request;
@@ -11,11 +12,14 @@ use Illuminate\Support\Facades\Auth;
 
 class ReturnLogsController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $locationFilter = Location::rememberedFilter($request);
+        $locations = Location::forFilter();
         $logs = ReturnLog::with([
-            'borrower', 'receiver', 'equipment', 'borrowTransaction', 'resolver', 'notes.author',
+            'borrower', 'receiver', 'equipment', 'borrowTransaction.location', 'resolver', 'notes.author',
         ])
+            ->when($locationFilter, fn ($query) => $query->whereHas('borrowTransaction', fn ($loan) => $loan->where('location_id', $locationFilter)))
             ->orderBy('return_date', 'desc')
             ->orderBy('id', 'desc')
             ->get();
@@ -25,7 +29,7 @@ class ReturnLogsController extends Controller
 
         $incomplete = $logs->filter(fn ($log) => $log->receiver === null)->values();
 
-        return view('admin.logs', compact('logs', 'followUp', 'archive', 'incomplete'));
+        return view('admin.logs', compact('logs', 'followUp', 'archive', 'incomplete', 'locations', 'locationFilter'));
     }
 
     public function itemHistory($equipmentId)

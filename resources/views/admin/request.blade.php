@@ -22,6 +22,10 @@
 
     <main id="main-content" class="p-4 mx-auto space-y-6 sm:p-6 max-w-content">
 
+        <div class="flex justify-end">
+            <x-admin.location-filter :locations="$locations" :selected="$locationFilter" />
+        </div>
+
         <section aria-labelledby="pending-heading" class="space-y-3">
             <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h2 id="pending-heading" class="text-lg font-semibold text-neutral-900">Waiting on you</h2>
@@ -56,7 +60,7 @@
                 <article class="bg-white border rounded-xl border-neutral-200 border-l-[3px] {{ $fillable ? 'border-l-primary-500' : 'border-l-danger-500' }}">
                     <div class="flex flex-wrap items-start justify-between gap-4 px-5 pt-4">
                         <div class="min-w-0">
-                            <h3 class="text-base font-semibold text-neutral-900">{{ $label }}</h3>
+                            <h3 class="text-base font-semibold text-neutral-900">{{ $label }} <x-admin.location-tag :location="$request->location" class="ml-1" /></h3>
                             @if($equipment?->brandModel())
                                 <p class="text-sm font-medium text-neutral-700" data-brand-model>{{ $equipment->brandModel() }}</p>
                             @endif
@@ -184,7 +188,7 @@
                                  data-search="{{ strtolower($label.' '.($request->user->name ?? '').' '.$request->decision_reason) }}"
                                  class="grid gap-2 px-4 py-3 sm:px-5 md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_7rem] md:items-center md:gap-4">
                                 <div class="min-w-0">
-                                    <p class="text-base font-semibold truncate text-neutral-900">{{ $label }}</p>
+                                    <p class="text-base font-semibold truncate text-neutral-900">{{ $label }} <x-admin.location-tag :location="$request->location" class="ml-1" /></p>
                                     <p class="text-sm truncate text-neutral-600">{{ $request->user->name ?? 'Deleted user' }}</p>
                                 </div>
                                 <div class="min-w-0">

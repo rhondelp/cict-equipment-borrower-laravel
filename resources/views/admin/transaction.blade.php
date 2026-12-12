@@ -34,6 +34,10 @@
 
     <main id="main-content" class="p-4 mx-auto space-y-5 sm:p-6 max-w-content">
 
+        <div class="flex justify-end">
+            <x-admin.location-filter :locations="$locations" :selected="$locationFilter" />
+        </div>
+
         @if($transactions->isNotEmpty())
             <x-ui.stat-strip :stats="[
                 ['label' => 'Equipment currently released', 'value' => $unitsOut, 'unit' => 'across '.$open->count().' '.str('borrow')->plural($open->count()), 'sub' => $open->isEmpty() ? 'Everything is on the shelf' : 'Tracked until each comes back'],
@@ -135,7 +139,7 @@
                             $dueLabel = $tx->return_date?->format($tx->timed ? 'M j, g:i A' : 'M j');
                         @endphp
                         <div data-list-row id="loan-{{ $tx->id }}" data-chip="{{ $chipKeys }}"
-                             data-search="{{ strtolower(($tx->user->name ?? '').' '.($tx->equipment->equipment_name ?? '').' '.$tx->purpose) }}"
+                             data-search="{{ strtolower(($tx->user->name ?? '').' '.($tx->equipment->equipment_name ?? '').' '.$tx->purpose.' '.$tx->location?->name) }}"
                              data-sort-urgency="{{ $rank }}{{ str_pad((string) ($dueStamp ?? 9999999999), 10, '0', STR_PAD_LEFT) }}"
                              data-sort-due="{{ $dueStamp ?? 0 }}"
                              data-sort-borrowed="{{ $tx->borrow_date?->timestamp ?? 0 }}"
@@ -153,6 +157,7 @@
                                     <div class="min-w-0">
                                         <p class="text-base font-semibold truncate text-neutral-900">
                                             {{ $tx->equipment->equipment_name ?? 'Deleted equipment' }}@if($tx->quantity > 1) <span class="text-neutral-600">×{{ $tx->quantity }}</span>@endif
+                                            <x-admin.location-tag :location="$tx->location" class="ml-1" />
                                         </p>
                                         <p class="text-sm truncate text-neutral-600">{{ $tx->user->name ?? 'Deleted user' }}</p>
                                     </div>

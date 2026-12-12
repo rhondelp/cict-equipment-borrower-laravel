@@ -107,6 +107,7 @@
                     @foreach($bookingLoans as $loan)
                         {{ $loan->equipment->equipment_name ?? '—' }} × {{ $loan->quantity }} <span class="ref">#{{ $loan->id }}</span>
                         @if($loan->equipment?->brandModel())<br><span class="ref">{{ $loan->equipment->brandModel() }}</span>@endif
+                        @if($loan->location)<br><span class="ref" data-slip-location>{{ $loan->location->name }}</span>@endif
                         @if(! $loop->last)<br>@endif
                     @endforeach
                 </dd>
@@ -116,6 +117,9 @@
                     {{ $transaction->equipment->equipment_name ?? '—' }}
                     @if($transaction->equipment?->brandModel())<br><span class="ref">{{ $transaction->equipment->brandModel() }}</span>@endif
                 </dd>
+
+                <dt>Laboratory / Office</dt>
+                <dd data-slip-location>{{ $transaction->location->name ?? '—' }}</dd>
 
                 <dt>Quantity</dt>
                 <dd>{{ $transaction->quantity }}</dd>

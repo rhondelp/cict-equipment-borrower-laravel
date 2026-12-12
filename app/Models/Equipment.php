@@ -11,7 +11,7 @@ class Equipment extends Model
     protected $table = 'equipment';
 
     protected $fillable = [
-        'equipment_name', 'description', 'category', 'loan_type', 'quantity', 'unit', 'available_quantity', 'status', 'retired_at',
+        'equipment_name', 'description', 'category', 'location_id', 'loan_type', 'quantity', 'unit', 'available_quantity', 'status', 'retired_at',
         'brand', 'model', 'serial_numbers', 'property_numbers', 'specifications', 'date_acquired', 'acquisition_cost', 'notes',
     ];
 
@@ -38,6 +38,39 @@ class Equipment extends Model
     protected function casts(): array
     {
         return ['retired_at' => 'datetime', 'date_acquired' => 'date', 'acquisition_cost' => 'decimal:2'];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $equipment) {
+            $equipment->location_id ??= Location::defaultId();
+        });
+    }
+
+    public function location()
+    {
+        return $this->belongsTo(Location::class);
+    }
+
+    // shortcut: same name, brand, model, unit and borrow type (case-insensitive); Prompt 33 is to define the real match.
+    public static function findMatch(self $source, int $locationId): ?self
+    {
+        $same = fn ($column, $value) => fn ($query) => $value === null || $value === ''
+            ? $query->where(fn ($q) => $q->whereNull($column)->orWhere($column, ''))
+            : $query->whereRaw('lower('.$column.') = ?', [mb_strtolower($value)]);
+
+        return static::query()
+            ->where('location_id', $locationId)
+            ->whereKeyNot($source->id)
+            ->whereNull('retired_at')
+            ->where('loan_type', $source->loan_type)
+            ->tap($same('equipment_name', $source->equipment_name))
+            ->tap($same('brand', $source->brand))
+            ->tap($same('model', $source->model))
+            ->tap($same('unit', $source->unit))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->first();
     }
 
     public function brandModel(): ?string

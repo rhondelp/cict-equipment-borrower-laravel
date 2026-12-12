@@ -23,6 +23,10 @@
 
     <main id="main-content" class="p-4 mx-auto space-y-5 sm:p-6 max-w-content">
 
+        <div class="flex justify-end">
+            <x-admin.location-filter :locations="$locations" :selected="$locationFilter" />
+        </div>
+
         @if($logs->isNotEmpty())
             <x-ui.stat-strip :stats="[
                 ['label' => 'Needs follow-up', 'value' => $followUp->count(), 'unit' => '', 'sub' => $followUp->isEmpty() ? 'Every incident has an outcome recorded' : 'Damaged or lost, nothing recorded yet', 'tone' => $followUp->isEmpty() ? 'neutral' : 'danger', 'chip' => 'followup', 'list' => '#return-log-list'],
@@ -54,6 +58,7 @@
                                     <h3 class="text-base font-semibold text-neutral-900">
                                         {{ $item }}@if($quantity > 1) <span class="text-neutral-600">×{{ $quantity }}</span>@endif
                                     </h3>
+                                    <x-admin.location-tag :location="$log->borrowTransaction?->location" />
                                 </div>
                                 <p class="mt-1 text-sm text-neutral-600">
                                     Returned by {{ $log->borrower->name ?? 'a deleted user' }} · {{ $log->timingLine() }} ·
@@ -185,6 +190,7 @@
                             <div class="min-w-0">
                                 <p class="text-base font-semibold text-neutral-900">
                                     {{ $item }}@if($quantity > 1) <span class="text-neutral-600">×{{ $quantity }}</span>@endif
+                                    <x-admin.location-tag :location="$log->borrowTransaction?->location" class="ml-1" />
                                 </p>
                                 @if($log->remarks)
                                     <p class="mt-1 text-sm text-neutral-700 text-pretty">{{ $log->remarks }}</p>

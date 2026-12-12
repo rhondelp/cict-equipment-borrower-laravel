@@ -39,6 +39,10 @@
 
     <main id="main-content" class="p-4 mx-auto space-y-5 sm:p-6 max-w-content">
 
+        <div class="flex justify-end">
+            <x-admin.location-filter :locations="$locations" :selected="$locationFilter" />
+        </div>
+
         @if($equipment->isNotEmpty())
             <x-ui.stat-strip :stats="[
                 ['label' => 'Units on the shelf', 'value' => $availableUnits, 'unit' => 'of '.$totalUnits, 'sub' => 'Ready to lend right now'],
@@ -50,8 +54,8 @@
 
         <x-ui.panel id="equipment-list" data-list data-active-chip="all">
             @if($equipment->isEmpty())
-                <x-ui.empty-state icon="fa-toolbox" title="No equipment yet"
-                                  message="Add your first item to start tracking what the department lends out.">
+                <x-ui.empty-state icon="fa-toolbox" :title="$locationFilter ? 'Nothing in this location' : 'No equipment yet'"
+                                  :message="$locationFilter ? 'No equipment belongs to this laboratory or office. Choose All locations to see everything.' : 'Add your first item to start tracking what the department lends out.'">
                     <x-slot:action>
                         <button type="button" class="btn-primary" data-equipment-add>
                             <i class="text-base fas fa-plus" aria-hidden="true"></i> Add equipment
@@ -142,7 +146,7 @@
                                     : '');
                         @endphp
                         <div data-list-row data-chip="{{ $chipKeys->implode(' ') }}"
-                             data-search="{{ strtolower($item->equipment_name.' '.$item->brandModel().' '.$item->description.' '.$item->loanTypeLabel().' '.implode(' ', $item->serialList()).' '.implode(' ', $item->propertyList())) }}"
+                             data-search="{{ strtolower($item->equipment_name.' '.$item->brandModel().' '.$item->description.' '.$item->loanTypeLabel().' '.implode(' ', $item->serialList()).' '.implode(' ', $item->propertyList()).' '.$item->location?->name) }}"
                              data-sort-name="{{ $item->equipment_name }}"
                              data-sort-available="{{ $item->available_quantity }}"
                              data-sort-quantity="{{ $item->quantity }}"
@@ -157,6 +161,7 @@
                                             {{ $item->loanTypeLabel() }}
                                         </x-slot:status>
                                     </x-ui.badge>
+                                    <x-admin.location-tag :location="$item->location" />
                                 </div>
                                 @if($item->brandModel())
                                     <p data-brand-model class="mt-0.5 text-sm font-medium text-neutral-700">{{ $item->brandModel() }}</p>
@@ -255,6 +260,10 @@
                                         data-date-acquired="{{ $item->date_acquired?->toDateString() }}"
                                         data-cost="{{ $item->acquisition_cost }}"
                                         data-notes="{{ $item->notes }}"
+                                        data-location-id="{{ $item->location_id }}"
+                                        data-location-name="{{ $item->location->name ?? '' }}"
+                                        data-movable="{{ max(0, $item->quantity - $out - $item->issuedNow()) }}"
+                                        data-retired="{{ $item->isRetired() ? '1' : '0' }}"
                                         data-out="{{ $out }}">
                                     <i class="text-base fas fa-pen" aria-hidden="true"></i>
                                 </button>
@@ -309,6 +318,7 @@
 
 @include('components.admin.equipment.form-modal')
 @include('components.admin.equipment.maintenance-modal')
+@include('components.admin.equipment.transfer-modal')
 @include('components.admin.equipment.details-modal')
 
 <x-ui.remove-dialog
@@ -352,6 +362,12 @@ document.addEventListener('DOMContentLoaded', function () {
         notes: document.getElementById('equipment-notes'),
     };
 
+    const locationPick = modal.querySelector('[data-location-pick]');
+    const locationFixed = modal.querySelector('[data-location-fixed]');
+    const locationSelect = document.getElementById('equipment-location');
+    const locationCurrent = modal.querySelector('[data-location-current]');
+    let current = null;
+
     const ADD_URL = @json(route('admin.equipment.store'));
     const UPDATE_URL = @json(route('admin.equipment.update'));
     const DEFAULT_UNIT = @json(\App\Models\Equipment::DEFAULT_UNIT);
@@ -394,12 +410,14 @@ document.addEventListener('DOMContentLoaded', function () {
             previewDot.className = 'w-2 h-2 rounded-full shrink-0 bg-success-600';
         }
 
-        const ok = nameOk && qtyOk && !tooFew && unitOk;
+        const locationOk = editing || locationSelect.value !== '';
+        const ok = nameOk && qtyOk && !tooFew && unitOk && locationOk;
         submit.disabled = !ok;
         hint.textContent = !nameOk ? 'Name required'
             : tooFew ? 'Check the units back in first'
             : !qtyOk ? 'Enter a unit count'
             : !unitOk ? 'Unit required'
+            : !locationOk ? 'Choose a laboratory or office'
             : editing ? 'Saves immediately' : 'Appears in the list at once';
         hint.classList.toggle('text-danger-700', !ok);
         hint.classList.toggle('text-neutral-600', ok);
@@ -407,6 +425,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function open(data) {
         editing = !!(data && data.id);
+        current = editing ? data : null;
+        locationPick.hidden = editing;
+        locationFixed.hidden = !editing;
+        locationSelect.disabled = editing;
+        locationSelect.value = editing ? '' : (locationSelect.dataset.default || '');
+        locationCurrent.textContent = editing ? (data.locationName || '—') : '';
+        modal.querySelector('[data-transfer-from-edit]').disabled = editing && data.retired === '1';
         unitsOut = parseInt((data && data.out) || '0', 10) || 0;
 
         form.action = editing ? UPDATE_URL : ADD_URL;
@@ -451,6 +476,12 @@ document.addEventListener('DOMContentLoaded', function () {
         const edit = event.target.closest('[data-equipment-edit]');
         if (edit) { open(edit.dataset); return; }
 
+        if (event.target.closest('[data-transfer-from-edit]') && current) {
+            window.appUI.closeModal('equipment-modal');
+            openTransfer(current);
+            return;
+        }
+
         const step = event.target.closest('[data-step]');
         if (step && modal.contains(step)) {
             const floor = parseInt(qtyField.min, 10) || 0;
@@ -458,6 +489,76 @@ document.addEventListener('DOMContentLoaded', function () {
             qtyField.value = Math.max(floor, next);
             sync();
         }
+    });
+
+    locationSelect.addEventListener('change', sync);
+
+    const transferModal = document.getElementById('transfer-modal');
+    const transferForm = document.getElementById('transfer-form');
+    const transferLocation = document.getElementById('transfer-location');
+    const transferQty = document.getElementById('transfer-quantity');
+    const transferReason = document.getElementById('transfer-reason');
+    const TRANSFER_URL = @json(route('admin.equipment.transfer', '__ID__'));
+    let transferring = null;
+
+    function openTransfer(data) {
+        transferring = {
+            quantity: parseInt(data.quantity, 10) || 0,
+            movable: parseInt(data.movable, 10) || 0,
+            unit: data.unit || DEFAULT_UNIT,
+            from: data.locationName || 'its current location',
+        };
+        transferForm.action = TRANSFER_URL.replace('__ID__', data.id);
+        transferModal.querySelector('[data-transfer-item]').textContent = data.name;
+        transferModal.querySelector('[data-transfer-from]').textContent = transferring.from;
+        transferModal.querySelector('[data-transfer-unit]').textContent = '(' + transferring.unit + ')';
+        Array.from(transferLocation.options).forEach(function (option) {
+            option.disabled = option.value !== '' && option.value === data.locationId;
+        });
+        transferLocation.value = '';
+        transferQty.max = transferring.movable;
+        transferQty.value = transferring.movable;
+        transferReason.value = '';
+
+        const held = transferring.quantity - transferring.movable;
+        transferModal.querySelector('[data-transfer-limit]').textContent = held > 0
+            ? transferring.movable + ' of ' + transferring.quantity + ' can move now; ' + held + ' ' + (held === 1 ? 'is' : 'are')
+                + ' out or issued and stay' + (held === 1 ? 's' : '') + ' here.'
+            : 'All ' + transferring.quantity + ' can move.';
+        syncTransfer();
+        window.appUI.openModal('transfer-modal');
+    }
+
+    function syncTransfer() {
+        if (!transferring) return;
+        const qty = parseInt(transferQty.value, 10);
+        const qtyOk = !isNaN(qty) && qty >= 1 && qty <= transferring.movable;
+        const target = transferLocation.selectedOptions[0];
+        const locationOk = transferLocation.value !== '';
+        const reasonOk = transferReason.value.trim().length >= 5;
+        const preview = transferModal.querySelector('[data-transfer-preview]');
+        const dot = transferModal.querySelector('[data-transfer-dot]');
+
+        if (transferring.movable === 0) {
+            preview.textContent = 'Nothing can move: every unit is out or issued.';
+        } else if (!qtyOk) {
+            preview.textContent = 'Move between 1 and ' + transferring.movable + ' ' + transferring.unit + '.';
+        } else if (!locationOk) {
+            preview.textContent = 'Choose where the units are going';
+        } else if (qty === transferring.quantity) {
+            preview.textContent = 'The whole record moves to ' + target.textContent.trim() + '.';
+        } else {
+            preview.textContent = qty + ' ' + transferring.unit + ' go to ' + target.textContent.trim() + '; '
+                + (transferring.quantity - qty) + (transferring.quantity - qty === 1 ? ' stays in ' : ' stay in ') + transferring.from + '.';
+        }
+        const ok = qtyOk && locationOk && reasonOk;
+        dot.className = 'w-2 h-2 rounded-full shrink-0 ' + (ok ? 'bg-success-600' : (qtyOk ? 'bg-neutral-400' : 'bg-danger-600'));
+        transferModal.querySelector('[data-transfer-submit]').disabled = !ok;
+    }
+
+    [transferLocation, transferQty, transferReason].forEach(function (field) {
+        field.addEventListener('input', syncTransfer);
+        field.addEventListener('change', syncTransfer);
     });
 
     [nameField, qtyField, unitField, serialField].forEach(function (field) {

@@ -28,6 +28,37 @@
                     <p data-error-for="equipment-name" class="mt-2 text-sm font-medium text-danger-700" hidden></p>
                 </div>
 
+                @php
+                    $activeLocations = ($locations ?? collect())->filter(fn ($location) => $location->isActive())->values();
+                    $defaultLocation = $activeLocations->count() === 1
+                        ? $activeLocations->first()->id
+                        : ($activeLocations->contains('id', $locationFilter ?? null) ? $locationFilter : null);
+                @endphp
+                <div data-location-pick>
+                    <label for="equipment-location" class="block text-base font-medium text-neutral-800">Laboratory / Office</label>
+                    <select id="equipment-location" name="location_id" required data-default="{{ $defaultLocation }}"
+                            class="mt-2 w-full min-h-[50px] rounded-md border border-neutral-300 bg-white px-3 py-3 text-base text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30">
+                        <option value="">Choose where it belongs</option>
+                        @foreach($activeLocations as $location)
+                            <option value="{{ $location->id }}">{{ $location->name }}{{ $location->room ? ' · Room '.$location->room : '' }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div data-location-fixed hidden>
+                    <span class="block text-base font-medium text-neutral-800">Laboratory / Office</span>
+                    <div class="flex items-center justify-between gap-3 px-4 py-2 mt-2 border rounded-md min-h-[50px] border-neutral-200 bg-neutral-50">
+                        <span class="flex items-center gap-2 text-base text-neutral-900">
+                            <i class="text-sm fas fa-location-dot text-neutral-600" aria-hidden="true"></i>
+                            <span data-location-current></span>
+                        </span>
+                        <button type="button" data-transfer-from-edit
+                                class="inline-flex min-h-[36px] items-center gap-2 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm font-semibold text-neutral-700 hover:border-primary-300 hover:text-primary-700">
+                            <i class="text-xs fas fa-right-left" aria-hidden="true"></i> Transfer
+                        </button>
+                    </div>
+                    <p class="mt-2 text-sm text-neutral-600">Equipment changes location only through a logged transfer.</p>
+                </div>
+
                 <fieldset>
                     <legend class="block text-base font-medium text-neutral-800">Borrow type</legend>
                     <div class="grid gap-2 mt-2">

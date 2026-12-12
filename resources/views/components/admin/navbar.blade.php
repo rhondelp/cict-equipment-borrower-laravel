@@ -4,6 +4,7 @@
             ['route' => 'admin.dashboard',   'icon' => 'dashboard',   'label' => 'Dashboard'],
             ['route' => 'admin.equipment',   'icon' => 'equipment',   'label' => 'Equipment'],
             ['route' => 'admin.users',       'icon' => 'users',       'label' => 'Users'],
+            ['route' => 'admin.locations',   'icon' => 'locations',   'label' => 'Laboratories & Offices'],
         ],
         'Circulation' => [
             ['route' => 'admin.transaction', 'icon' => 'transaction', 'label' => 'Borrow Transactions'],

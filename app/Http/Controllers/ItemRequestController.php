@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\BorrowTransaction;
 use App\Models\Equipment;
 use App\Models\ItemRequest;
+use App\Models\Location;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -14,9 +15,11 @@ use Illuminate\Validation\ValidationException;
 
 class ItemRequestController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $requests = ItemRequest::with(['user', 'equipment', 'decider'])
+        $locationFilter = Location::rememberedFilter($request);
+        $requests = ItemRequest::with(['user', 'equipment', 'location', 'decider'])
+            ->when($locationFilter, fn ($query) => $query->where('location_id', $locationFilter))
             ->orderBy('requested_date')
             ->orderBy('id')
             ->get();
@@ -34,6 +37,8 @@ class ItemRequestController extends Controller
             'decided' => $decided,
             'standing' => $standing,
             'queue' => $this->reviewQueue($pending, $standing),
+            'locations' => Location::forFilter(),
+            'locationFilter' => $locationFilter,
         ]);
     }
 

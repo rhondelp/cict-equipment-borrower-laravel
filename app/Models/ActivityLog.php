@@ -63,6 +63,11 @@ class ActivityLog extends Model
         'equipment_status_changed' => ['label' => 'Availability changed', 'group' => 'Equipment'],
         'maintenance_logged' => ['label' => 'Maintenance logged', 'group' => 'Equipment'],
         'repair_logged' => ['label' => 'Repair logged', 'group' => 'Equipment'],
+        'equipment_transferred' => ['label' => 'Item transferred', 'group' => 'Equipment'],
+        'location_added' => ['label' => 'Location added', 'group' => 'Equipment'],
+        'location_updated' => ['label' => 'Location edited', 'group' => 'Equipment'],
+        'location_deactivated' => ['label' => 'Location deactivated', 'group' => 'Equipment'],
+        'location_reactivated' => ['label' => 'Location reactivated', 'group' => 'Equipment'],
 
         'user_created' => ['label' => 'Account created', 'group' => 'Users'],
         'user_updated' => ['label' => 'Account edited', 'group' => 'Users'],

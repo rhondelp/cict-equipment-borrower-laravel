@@ -193,7 +193,7 @@ class AuthenticateUser extends Controller
             ->whereNull('voided_at')
             ->with(['equipment', 'returnLog'])
             ->get();
-        $equipments = Equipment::lendable()->orderBy('equipment_name')->get();
+        $equipments = Equipment::lendable()->with('location')->orderBy('equipment_name')->get();
         $notifications = Notification::where('user_id', $userId)->latest()->take(10)->get();
 
         $agenda = $this->borrowerAgenda($requests, $transactions);

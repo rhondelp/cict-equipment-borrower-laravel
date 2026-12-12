@@ -9,7 +9,7 @@ use Illuminate\Support\Carbon;
 
 class BorrowTransaction extends Model
 {
-    protected $fillable = ['user_id', 'equipment_id', 'borrow_date', 'return_date', 'quantity', 'purpose', 'status', 'remarks', 'class_schedule_id', 'voided_at', 'void_reason', 'timed'];
+    protected $fillable = ['user_id', 'equipment_id', 'borrow_date', 'return_date', 'quantity', 'purpose', 'status', 'remarks', 'class_schedule_id', 'voided_at', 'void_reason', 'timed', 'location_id'];
 
     protected function casts(): array
     {
@@ -19,6 +19,21 @@ class BorrowTransaction extends Model
             'timed' => 'boolean',
             'voided_at' => 'datetime',
         ];
+    }
+
+    // Snapshot of where the item was when this row was made or its item changed, so reports survive a transfer.
+    protected static function booted(): void
+    {
+        static::saving(function (self $row) {
+            if ($row->equipment_id && ($row->location_id === null || $row->isDirty('equipment_id'))) {
+                $row->location_id = Equipment::whereKey($row->equipment_id)->value('location_id');
+            }
+        });
+    }
+
+    public function location()
+    {
+        return $this->belongsTo(Location::class);
     }
 
     public function equipment()

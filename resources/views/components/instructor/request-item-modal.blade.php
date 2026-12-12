@@ -50,6 +50,7 @@
                                             @if($item->brandModel())
                                                 <span class="block text-sm text-neutral-600" data-request-brand-model>{{ $item->brandModel() }}</span>
                                             @endif
+                                            <x-admin.location-tag :location="$item->location" />
                                             @unless($item->isReturnable())
                                                 <span class="flex items-center gap-1.5 text-sm text-neutral-700" data-request-row-note>
                                                     <i class="text-xs fas {{ $item->isTimeLimited() ? 'fa-clock' : 'fa-box-open' }}" aria-hidden="true"></i>

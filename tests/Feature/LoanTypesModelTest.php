@@ -61,6 +61,7 @@ class LoanTypesModelTest extends TestCase
         // The column default, not the model's, fills a row written behind Eloquent's back.
         DB::table('equipment')->insert([
             'equipment_name' => 'Raw row', 'quantity' => 1, 'available_quantity' => 1, 'status' => 'Available',
+            'location_id' => \App\Models\Location::defaultId(),
         ]);
         $this->assertSame('returnable', DB::table('equipment')->where('equipment_name', 'Raw row')->value('loan_type'));
 

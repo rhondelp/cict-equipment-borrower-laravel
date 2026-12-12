@@ -541,7 +541,7 @@ class OfficialReportsTest extends TestCase
         foreach (array_chunk(range(1, ReportsController::MAX_PAGED_ROWS + 1), 500) as $chunk) {
             Equipment::insert(array_map(fn ($i) => [
                 'equipment_name' => 'Item '.$i, 'quantity' => 1, 'available_quantity' => 1, 'status' => 'Available',
-                'created_at' => $stamp, 'updated_at' => $stamp,
+                'created_at' => $stamp, 'updated_at' => $stamp, 'location_id' => \App\Models\Location::defaultId(),
             ], $chunk));
         }
 
