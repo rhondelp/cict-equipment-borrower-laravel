@@ -223,9 +223,9 @@ class EquipmentPageTest extends TestCase
             );
         }
 
-        // Four per row — details, edit, log maintenance / repair, remove — across
-        // the four seeded items.
-        $this->assertSame(16, count($buttons[0]), 'There are not exactly four icon buttons per row');
+        // Five per row — details, edit, replace, log maintenance / repair, remove —
+        // across the four seeded items.
+        $this->assertSame(20, count($buttons[0]), 'There are not exactly five icon buttons per row');
     }
 
     /* ------------------------------------------------------------------

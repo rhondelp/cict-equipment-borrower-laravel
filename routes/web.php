@@ -41,6 +41,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/admin/equipment/{id}/restore', [EquipmentController::class, 'restore'])->name('admin.equipment.restore');
         Route::post('/admin/equipment/{id}/maintenance', [EquipmentController::class, 'logMaintenance'])->name('admin.equipment.maintenance');
         Route::post('/admin/equipment/{id}/transfer', [EquipmentController::class, 'transfer'])->name('admin.equipment.transfer');
+        Route::post('/admin/equipment/{id}/replace', [EquipmentController::class, 'replace'])->name('admin.equipment.replace');
         Route::delete('/admin/equipment/{id}', [EquipmentController::class, 'destroy'])->name('admin.equipment.destroy');
         Route::get('/admin/locations', [LocationController::class, 'index'])->name('admin.locations');
         Route::post('/admin/locations', [LocationController::class, 'store'])->name('admin.locations.store');

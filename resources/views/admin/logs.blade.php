@@ -59,6 +59,7 @@
                                         {{ $item }}@if($quantity > 1) <span class="text-neutral-600">×{{ $quantity }}</span>@endif
                                     </h3>
                                     <x-admin.location-tag :location="$log->borrowTransaction?->location" />
+                                    <x-admin.replacement-links :item="$log->equipment" />
                                 </div>
                                 <p class="mt-1 text-sm text-neutral-600">
                                     Returned by {{ $log->borrower->name ?? 'a deleted user' }} · {{ $log->timingLine() }} ·
@@ -74,6 +75,12 @@
                             <button type="button"
                                     class="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700"
                                     data-resolve-trigger
+                                    data-replace="{{ $log->equipment && ! $log->equipment->isRetired()
+                                        ? json_encode($log->equipment->replaceDialogData([
+                                            'return_log_id' => $log->id,
+                                            'reason' => mb_substr($log->condition.' on return #'.$log->id.($log->remarks ? ': '.$log->remarks : ''), 0, 500),
+                                        ]))
+                                        : '' }}"
                                     data-id="{{ $log->id }}"
                                     data-summary="{{ $item.' · '.$log->condition.' · returned by '.($log->borrower->name ?? 'a deleted user') }}">
                                 <i class="text-sm fas fa-clipboard-check" aria-hidden="true"></i> Record outcome
@@ -191,6 +198,7 @@
                                 <p class="text-base font-semibold text-neutral-900">
                                     {{ $item }}@if($quantity > 1) <span class="text-neutral-600">×{{ $quantity }}</span>@endif
                                     <x-admin.location-tag :location="$log->borrowTransaction?->location" class="ml-1" />
+                                    <x-admin.replacement-links :item="$log->equipment" class="ml-1" />
                                 </p>
                                 @if($log->remarks)
                                     <p class="mt-1 text-sm text-neutral-700 text-pretty">{{ $log->remarks }}</p>
@@ -255,5 +263,6 @@
 </div>
 
 @include('components.admin.logs.resolve-modal')
+@include('components.admin.equipment.replace-modal')
 @include('components.admin.logs.note-modal')
 @endsection

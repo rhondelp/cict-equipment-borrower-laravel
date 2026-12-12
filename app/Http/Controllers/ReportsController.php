@@ -670,7 +670,9 @@ class ReportsController extends Controller
     private function inventoryRows(array $filters): array
     {
         $query = Equipment::query()
+            ->with('replacedBy:id,equipment_name')
             ->where(fn ($items) => $items->whereNull('retired_at')
+                ->orWhere('retire_reason', Equipment::RETIRE_REPLACED)
                 ->when($filters['show_closed'] ?? false, fn ($or) => $or->orWhere('retire_reason', Equipment::RETIRE_BALANCE_ZERO)))
             ->withExists(['returnLogs as has_open_defects' => fn ($logs) => $logs->needsFollowUp()])
             ->orderBy('equipment_name')
@@ -690,9 +692,11 @@ class ReportsController extends Controller
                 (int) $item->quantity,
                 $item->unit,
                 $item->equipment_name.(($item->brandModel() ?? $item->description) ? ' — '.($item->brandModel() ?? $item->description) : ''),
-                $item->isClosed()
-                    ? 'Closed — zero balance'
-                    : self::INVENTORY_STATUSES[$item->isServiceable() ? 'serviceable' : 'non-serviceable'],
+                match (true) {
+                    $item->isClosed() => 'Closed — zero balance',
+                    $item->isReplaced() => 'Replaced'.($item->replacedBy ? ' by '.$item->replacedBy->equipment_name : ''),
+                    default => self::INVENTORY_STATUSES[$item->isServiceable() ? 'serviceable' : 'non-serviceable'],
+                },
             ])
             ->all();
     }

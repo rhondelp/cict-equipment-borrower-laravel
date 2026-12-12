@@ -11,7 +11,7 @@ class Equipment extends Model
     protected $table = 'equipment';
 
     protected $fillable = [
-        'equipment_name', 'description', 'category', 'location_id', 'loan_type', 'quantity', 'unit', 'available_quantity', 'status', 'retired_at', 'retire_reason',
+        'equipment_name', 'description', 'category', 'location_id', 'loan_type', 'quantity', 'unit', 'available_quantity', 'status', 'retired_at', 'retire_reason', 'replaced_by_id', 'replaced_at', 'replacement_reason',
         'brand', 'model', 'serial_numbers', 'property_numbers', 'specifications', 'date_acquired', 'acquisition_cost', 'notes',
     ];
 
@@ -43,7 +43,7 @@ class Equipment extends Model
 
     protected function casts(): array
     {
-        return ['retired_at' => 'datetime', 'date_acquired' => 'date', 'acquisition_cost' => 'decimal:2'];
+        return ['retired_at' => 'datetime', 'replaced_at' => 'datetime', 'date_acquired' => 'date', 'acquisition_cost' => 'decimal:2'];
     }
 
     protected static function booted(): void
@@ -56,6 +56,52 @@ class Equipment extends Model
     public function location()
     {
         return $this->belongsTo(Location::class);
+    }
+
+    public function replacedBy()
+    {
+        return $this->belongsTo(self::class, 'replaced_by_id');
+    }
+
+    // The record this one replaced (latest, if several partial replacements pointed here).
+    public function replaces()
+    {
+        return $this->hasOne(self::class, 'replaced_by_id')->orderByDesc('replaced_at')->orderByDesc('id');
+    }
+
+    public function isReplaced(): bool
+    {
+        return $this->isRetired() && $this->retire_reason === self::RETIRE_REPLACED;
+    }
+
+    public function isPartlyReplaced(): bool
+    {
+        return $this->replaced_by_id !== null && ! $this->isReplaced();
+    }
+
+    // Everything the Replace modal prefills, as one JSON-able array.
+    public function replaceDialogData(array $extra = []): array
+    {
+        $out = $this->outNow();
+
+        return $extra + [
+            'id' => $this->id,
+            'url' => route('admin.equipment.replace', $this->id),
+            'name' => $this->equipment_name,
+            'description' => $this->description,
+            'category' => $this->category,
+            'loan_type' => $this->loan_type,
+            'unit' => $this->unit,
+            'location_id' => $this->location_id,
+            'brand' => $this->brand,
+            'model' => $this->model,
+            'specifications' => $this->specifications,
+            'quantity' => (int) $this->quantity,
+            'out' => $out,
+            'movable' => max(0, (int) $this->quantity - $out - $this->issuedNow()),
+            'reason' => '',
+            'return_log_id' => null,
+        ];
     }
 
     // Same name + brand + model + location, ignoring case and spaces; open or closed (never manually retired).
@@ -321,7 +367,7 @@ class Equipment extends Model
     public function availabilityState(): array
     {
         if ($this->isRetired()) {
-            return ['key' => 'retired', 'label' => $this->isClosed() ? 'Closed — zero balance' : 'Retired', 'tone' => 'neutral'];
+            return ['key' => 'retired', 'label' => $this->isClosed() ? 'Closed — zero balance' : ($this->isReplaced() ? 'Replaced' : 'Retired'), 'tone' => 'neutral'];
         }
 
         $available = (int) $this->available_quantity;

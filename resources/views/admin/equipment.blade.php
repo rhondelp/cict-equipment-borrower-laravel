@@ -12,6 +12,7 @@
     $fullyOut = $lendable->filter(fn ($item) => $item->available_quantity <= 0)->count();
     $itemTypesOut = $equipment->filter(fn ($item) => $item->outNow() > 0)->count();
     $retiredCount = $equipment->count() - $lendable->count();
+    $replacedCount = $equipment->filter(fn ($item) => $item->isReplaced())->count();
     $loanTypeCounts = $equipment->countBy(fn ($item) => $item->loan_type);
     $loanTypeIcons = [
         \App\Models\Equipment::LOAN_RETURNABLE => 'fa-rotate-left',
@@ -75,6 +76,9 @@
                             if ($retiredCount > 0) {
                                 $chips['retired'] = 'Retired '.$retiredCount;
                             }
+                            if ($replacedCount > 0) {
+                                $chips['replaced'] = 'Replaced '.$replacedCount;
+                            }
                         @endphp
                         @foreach($chips as $value => $label)
                             <button type="button" data-list-chip="{{ $value }}"
@@ -116,7 +120,7 @@
                     </label>
                 </div>
 
-                <div class="hidden gap-4 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-600 bg-neutral-50 border-b border-neutral-200 md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_9rem_12rem]">
+                <div class="hidden gap-4 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-600 bg-neutral-50 border-b border-neutral-200 md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_9rem_15rem]">
                     <div>Equipment</div>
                     <div class="text-right">Availability</div>
                     <div>Status</div>
@@ -139,18 +143,19 @@
                             if (! $item->isRetired()) {
                                 if ($item->available_quantity > 0) { $chipKeys->push('lendable'); }
                             }
+                            if ($item->isReplaced()) { $chipKeys->push('replaced'); }
                             $blocked = $out > 0
                                 ? "Can't delete — ".$out.' '.str('unit')->plural($out).' '.($out === 1 ? 'is' : 'are').' still out'
                                 : ($references > 0
                                     ? "Can't delete — ".$references.' '.str('record')->plural($references).' reference this item'
                                     : '');
                         @endphp
-                        <div data-list-row data-chip="{{ $chipKeys->implode(' ') }}"
+                        <div id="equipment-{{ $item->id }}" data-list-row data-chip="{{ $chipKeys->implode(' ') }}"
                              data-search="{{ strtolower($item->equipment_name.' '.$item->brandModel().' '.$item->description.' '.$item->loanTypeLabel().' '.implode(' ', $item->serialList()).' '.implode(' ', $item->propertyList()).' '.$item->location?->name) }}"
                              data-sort-name="{{ $item->equipment_name }}"
                              data-sort-available="{{ $item->available_quantity }}"
                              data-sort-quantity="{{ $item->quantity }}"
-                             class="grid gap-3 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_9rem_12rem] md:items-center md:gap-4 hover:bg-neutral-50">
+                             class="grid gap-3 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_9rem_15rem] md:items-center md:gap-4 hover:bg-neutral-50">
 
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -165,6 +170,9 @@
                                 </div>
                                 @if($item->brandModel())
                                     <p data-brand-model class="mt-0.5 text-sm font-medium text-neutral-700">{{ $item->brandModel() }}</p>
+                                @endif
+                                @if($item->replaced_by_id || $item->replaces)
+                                    <p class="mt-0.5 flex flex-wrap gap-x-3"><x-admin.replacement-links :item="$item" /></p>
                                 @endif
                                 <p class="mt-0.5 text-sm text-neutral-600 text-pretty">{{ $item->description ?: 'No description yet' }}</p>
                             </div>
@@ -214,6 +222,14 @@
                                     <i class="text-base fas fa-circle-info" aria-hidden="true"></i>
                                 </button>
                                 <template data-equipment-details>
+                                    @if($item->replaced_by_id || $item->replaces)
+                                        <p class="flex flex-wrap pb-3 mb-3 border-b gap-x-3 border-neutral-200">
+                                            <x-admin.replacement-links :item="$item" />
+                                            @if($item->replacement_reason)
+                                                <span class="w-full text-sm text-neutral-600">Reason: {{ $item->replacement_reason }}</span>
+                                            @endif
+                                        </p>
+                                    @endif
                                     <dl class="grid gap-x-4 gap-y-1 sm:gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
                                         @foreach($detailRows as $label => $value)
                                             <dt class="pt-2 text-sm font-semibold text-neutral-600 sm:pt-0">{{ $label }}</dt>
@@ -264,8 +280,19 @@
                                         data-location-name="{{ $item->location->name ?? '' }}"
                                         data-movable="{{ max(0, $item->quantity - $out - $item->issuedNow()) }}"
                                         data-retired="{{ $item->isRetired() ? '1' : '0' }}"
+                                        data-history="{{ (int) $item->borrow_transactions_count > 0 ? '1' : '0' }}"
                                         data-out="{{ $out }}">
                                     <i class="text-base fas fa-pen" aria-hidden="true"></i>
+                                </button>
+
+                                <button type="button"
+                                        class="grid w-10 h-10 border rounded-md place-items-center border-neutral-300 bg-white text-neutral-700 hover:border-primary-300 hover:text-primary-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-300 disabled:hover:text-neutral-700"
+                                        title="{{ $item->isRetired() ? $state['label'].' — nothing to replace' : 'Replace '.$item->equipment_name }}"
+                                        aria-label="Replace {{ $item->equipment_name }}"
+                                        @disabled($item->isRetired())
+                                        data-replace-open data-item-id="{{ $item->id }}"
+                                        data-replace="{{ json_encode($item->replaceDialogData()) }}">
+                                    <i class="text-base fas fa-arrow-right-arrow-left" aria-hidden="true"></i>
                                 </button>
 
                                 <button type="button"
@@ -281,8 +308,8 @@
 
                                 <button type="button"
                                         class="grid w-10 h-10 border rounded-md place-items-center border-neutral-300 bg-white text-neutral-600 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-300 disabled:hover:bg-white disabled:hover:text-neutral-600"
-                                        title="{{ $item->isClosed() ? 'Closed at zero balance — add stock from Add equipment to reopen it' : 'Remove '.$item->equipment_name }}" aria-label="Remove {{ $item->equipment_name }}"
-                                        @disabled($item->isClosed())
+                                        title="{{ $item->isClosed() ? 'Closed at zero balance — add stock from Add equipment to reopen it' : ($item->isReplaced() ? 'Replaced — the new record carries on' : 'Remove '.$item->equipment_name) }}" aria-label="Remove {{ $item->equipment_name }}"
+                                        @disabled($item->isClosed() || $item->isReplaced())
                                         data-remove-trigger data-dialog="remove-dialog"
                                         data-title="{{ $item->isRetired() ? 'Restore '.$item->equipment_name.'?' : 'Remove '.$item->equipment_name.'?' }}"
                                         data-body="{{ $item->isRetired()
@@ -320,6 +347,7 @@
 @include('components.admin.equipment.form-modal')
 @include('components.admin.equipment.maintenance-modal')
 @include('components.admin.equipment.transfer-modal')
+@include('components.admin.equipment.replace-modal')
 @include('components.admin.equipment.details-modal')
 
 <x-ui.remove-dialog
@@ -464,6 +492,8 @@ document.addEventListener('DOMContentLoaded', function () {
     function open(data) {
         editing = !!(data && data.id);
         hideMatch();
+        correctionPanel.hidden = true;
+        correctionFlag.disabled = true;
         current = editing ? data : null;
         locationPick.hidden = editing;
         locationFixed.hidden = !editing;
@@ -531,6 +561,37 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     locationSelect.addEventListener('change', sync);
+
+    const correctionPanel = modal.querySelector('[data-correction-panel]');
+    const correctionFlag = modal.querySelector('[data-correction-flag]');
+    const lines = (text) => (text || '').split(/\r?\n/).map(function (line) { return line.trim(); }).filter(Boolean).join('\n');
+
+    function identityChanged() {
+        return detailFields.brand.value.trim() !== (current.brand || '')
+            || detailFields.model.value.trim() !== (current.model || '')
+            || lines(detailFields.serials.value) !== lines(current.serials);
+    }
+
+    form.addEventListener('submit', function (event) {
+        if (!editing || !current || current.history !== '1' || !correctionFlag.disabled || !identityChanged()) return;
+        event.preventDefault();
+        correctionPanel.hidden = false;
+        correctionPanel.scrollIntoView({ block: 'nearest' });
+    });
+    modal.querySelector('[data-correction-confirm]').addEventListener('click', function () {
+        correctionFlag.disabled = false;
+        form.requestSubmit();
+    });
+    modal.querySelector('[data-correction-replace]').addEventListener('click', function () {
+        const source = document.querySelector('[data-replace-open][data-item-id="' + current.id + '"]');
+        if (!source) return;
+        const data = JSON.parse(source.dataset.replace);
+        data.brand = detailFields.brand.value.trim();
+        data.model = detailFields.model.value.trim();
+        data.serial_numbers = detailFields.serials.value;
+        window.appUI.closeModal('equipment-modal');
+        window.openReplaceModal(data);
+    });
 
     // Changing what identifies the item means the server has to look for a match again.
     [nameField, detailFields.brand, detailFields.model, locationSelect].forEach(function (field) {
@@ -656,6 +717,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!trigger) return;
 
         const template = trigger.parentElement.querySelector('template[data-equipment-details]');
+        const rowReplace = trigger.parentElement.querySelector('[data-replace-open]');
+        const detailsReplace = modal.querySelector('[data-replace-open]');
+        detailsReplace.dataset.replace = rowReplace ? rowReplace.dataset.replace : '';
+        detailsReplace.disabled = !rowReplace || rowReplace.disabled;
         title.textContent = trigger.dataset.name;
         subtitle.textContent = trigger.dataset.subtitle || '';
         subtitle.hidden = !trigger.dataset.subtitle;

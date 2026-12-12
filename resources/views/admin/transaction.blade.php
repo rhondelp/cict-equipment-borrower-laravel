@@ -158,6 +158,7 @@
                                         <p class="text-base font-semibold truncate text-neutral-900">
                                             {{ $tx->equipment->equipment_name ?? 'Deleted equipment' }}@if($tx->quantity > 1) <span class="text-neutral-600">×{{ $tx->quantity }}</span>@endif
                                             <x-admin.location-tag :location="$tx->location" class="ml-1" />
+                                            <x-admin.replacement-links :item="$tx->equipment" class="ml-1" />
                                         </p>
                                         <p class="text-sm truncate text-neutral-600">{{ $tx->user->name ?? 'Deleted user' }}</p>
                                     </div>

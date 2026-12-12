@@ -17,7 +17,7 @@ class ReturnLogsController extends Controller
         $locationFilter = Location::rememberedFilter($request);
         $locations = Location::forFilter();
         $logs = ReturnLog::with([
-            'borrower', 'receiver', 'equipment', 'borrowTransaction.location', 'resolver', 'notes.author',
+            'borrower', 'receiver', 'equipment', 'equipment.replacedBy:id,equipment_name,location_id', 'borrowTransaction.location', 'resolver', 'notes.author',
         ])
             ->when($locationFilter, fn ($query) => $query->whereHas('borrowTransaction', fn ($loan) => $loan->where('location_id', $locationFilter)))
             ->orderBy('return_date', 'desc')

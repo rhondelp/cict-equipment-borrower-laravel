@@ -15,7 +15,11 @@
 
         <div data-details-body class="px-6 py-5"></div>
 
-        <div class="flex justify-end px-6 py-4 border-t border-neutral-200 bg-neutral-50">
+        <div class="flex justify-end gap-2 px-6 py-4 border-t border-neutral-200 bg-neutral-50">
+            <button type="button" data-replace-open data-replace=""
+                    class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md border border-neutral-300 bg-white px-5 py-3 text-base font-semibold text-neutral-700 hover:border-primary-300 hover:text-primary-700 disabled:cursor-not-allowed disabled:opacity-40">
+                <i class="text-base fas fa-arrow-right-arrow-left" aria-hidden="true"></i> Replace
+            </button>
             <button type="button" data-modal-close="equipment-details-modal"
                     class="inline-flex min-h-[44px] items-center justify-center rounded-md border border-neutral-300 bg-white px-5 py-3 text-base font-semibold text-neutral-700 hover:bg-neutral-50">
                 Close

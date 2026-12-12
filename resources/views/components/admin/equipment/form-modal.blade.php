@@ -246,6 +246,24 @@
                 </details>
             </div>
 
+            <div data-correction-panel hidden class="px-6 pb-4">
+                <div class="p-4 space-y-3 border rounded-lg border-warning-300 bg-warning-50" role="alertdialog" aria-labelledby="correction-title">
+                    <p id="correction-title" class="text-base font-semibold text-warning-800">Changing these rewrites history. Is this a replacement?</p>
+                    <p class="text-sm text-neutral-800 text-pretty">This item has been borrowed before. A new brand, model or serial number would change what those past borrows say was lent.</p>
+                    <input type="hidden" name="correction_confirmed" value="1" data-correction-flag disabled>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" data-correction-replace
+                                class="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">
+                            <i class="text-sm fas fa-arrow-right-arrow-left" aria-hidden="true"></i> Replace instead
+                        </button>
+                        <button type="button" data-correction-confirm
+                                class="inline-flex min-h-[44px] items-center rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50">
+                            Just a correction
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <div class="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-t border-neutral-200 bg-neutral-50">
                 <p data-equipment-hint class="text-sm min-w-0 text-neutral-600"></p>
                 <div class="flex items-center gap-2 shrink-0">

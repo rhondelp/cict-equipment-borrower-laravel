@@ -237,7 +237,7 @@ class EquipmentLoanTypeTest extends TestCase
 
         $html = $this->html();
 
-        $this->assertSame(3, substr_count($html, 'name="loan_type"'));
+        $this->assertSame(3, substr_count($html, 'type="radio" name="loan_type"'));
         $this->assertMatchesRegularExpression('/value="returnable"[^>]*checked/s', $html, 'Returnable is the default choice');
         $this->assertStringContainsString('Comes back by a date', $html);
         $this->assertStringContainsString('Comes back by an exact time, such as within 1 hour', $html);

@@ -66,6 +66,7 @@ class ActivityLog extends Model
         'equipment_transferred' => ['label' => 'Item transferred', 'group' => 'Equipment'],
         'equipment_closed' => ['label' => 'Item closed (zero balance)', 'group' => 'Equipment'],
         'equipment_restocked' => ['label' => 'Item restocked', 'group' => 'Equipment'],
+        'equipment_replaced' => ['label' => 'Item replaced', 'group' => 'Equipment'],
         'location_added' => ['label' => 'Location added', 'group' => 'Equipment'],
         'location_updated' => ['label' => 'Location edited', 'group' => 'Equipment'],
         'location_deactivated' => ['label' => 'Location deactivated', 'group' => 'Equipment'],

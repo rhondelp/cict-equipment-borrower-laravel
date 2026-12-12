@@ -60,7 +60,7 @@
                 <article class="bg-white border rounded-xl border-neutral-200 border-l-[3px] {{ $fillable ? 'border-l-primary-500' : 'border-l-danger-500' }}">
                     <div class="flex flex-wrap items-start justify-between gap-4 px-5 pt-4">
                         <div class="min-w-0">
-                            <h3 class="text-base font-semibold text-neutral-900">{{ $label }} <x-admin.location-tag :location="$request->location" class="ml-1" /></h3>
+                            <h3 class="text-base font-semibold text-neutral-900">{{ $label }} <x-admin.location-tag :location="$request->location" class="ml-1" /> <x-admin.replacement-links :item="$equipment" class="ml-1" /></h3>
                             @if($equipment?->brandModel())
                                 <p class="text-sm font-medium text-neutral-700" data-brand-model>{{ $equipment->brandModel() }}</p>
                             @endif

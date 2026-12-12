@@ -24,7 +24,7 @@ class BorrowTransactionController extends Controller
     {
         $locationFilter = Location::rememberedFilter($request);
         $locations = Location::forFilter();
-        $transactions = BorrowTransaction::with(['user', 'equipment', 'location', 'classSchedule.instructor', 'returnLog', 'reminders'])
+        $transactions = BorrowTransaction::with(['user', 'equipment', 'equipment.replacedBy:id,equipment_name,location_id', 'location', 'classSchedule.instructor', 'returnLog', 'reminders'])
             ->when($locationFilter, fn ($query) => $query->where('location_id', $locationFilter))
             ->orderByDesc('borrow_date')
             ->orderByDesc('id')

@@ -17,6 +17,18 @@
                 </button>
             </div>
 
+            <div class="px-6 pb-3" data-resolve-replace-wrap hidden>
+                <button type="button" data-replace-open data-resolve-replace data-replace=""
+                        class="flex items-center w-full gap-3 px-4 py-3 text-left border rounded-lg border-neutral-300 hover:border-primary-300 hover:bg-primary-50">
+                    <i class="text-base fas fa-arrow-right-arrow-left text-primary-700" aria-hidden="true"></i>
+                    <span class="min-w-0">
+                        <span class="block text-base font-semibold text-neutral-900">Replaced</span>
+                        <span class="block text-sm text-neutral-600">Record the new item; this incident is marked resolved.</span>
+                    </span>
+                </button>
+                <p class="mt-3 text-sm text-neutral-600">Or describe another outcome:</p>
+            </div>
+
             <div class="px-6 pb-5">
                 <label for="resolution" class="block text-base font-medium text-neutral-800">What happened</label>
                 <p class="mt-1 text-sm text-neutral-600">Repaired, replaced, charged, written off — whatever the office actually did.</p>

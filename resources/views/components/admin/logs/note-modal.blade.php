@@ -61,6 +61,11 @@ document.addEventListener('DOMContentLoaded', function () {
             form.action = template.replace(/\/0$/, '/' + trigger.dataset.id)
                                   .replace(/\/0\//, '/' + trigger.dataset.id + '/');
             if (summary && trigger.dataset.summary) summary.textContent = trigger.dataset.summary;
+            const replaceChoice = document.querySelector('[data-resolve-replace]');
+            if (replaceChoice && triggerAttr === 'data-resolve-trigger') {
+                replaceChoice.dataset.replace = trigger.dataset.replace || '';
+                document.querySelector('[data-resolve-replace-wrap]').hidden = !trigger.dataset.replace;
+            }
 
             window.appUI.openModal(modalId);
         });

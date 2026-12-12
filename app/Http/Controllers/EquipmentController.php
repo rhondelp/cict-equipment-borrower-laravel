@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\Equipment;
 use App\Models\Location;
+use App\Models\ReturnLog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -16,7 +19,7 @@ class EquipmentController extends Controller
     {
         $locationFilter = Location::rememberedFilter($request);
         $equipment = $this->withLoanAggregates()
-            ->with('location')
+            ->with(['location', 'replacedBy:id,equipment_name,location_id', 'replaces:id,equipment_name,location_id,replaced_by_id,replaced_at'])
             ->when($locationFilter, fn ($query) => $query->where('location_id', $locationFilter))
             ->orderBy('equipment_name')
             ->get();
@@ -99,8 +102,9 @@ class EquipmentController extends Controller
         ]);
         $validated['category'] = Equipment::canonicalCategory($validated['category'] ?? null);
         $details = $this->validatedDetails($request);
+        $correctionConfirmed = $request->boolean('correction_confirmed');
 
-        $result = DB::transaction(function () use ($validated, $details) {
+        $result = DB::transaction(function () use ($validated, $details, $correctionConfirmed) {
             $equipment = Equipment::where('id', $validated['id'])->lockForUpdate()->firstOrFail();
             $out = $equipment->unitsOut();
             $loanType = $validated['loan_type'] ?? $equipment->loan_type;
@@ -121,6 +125,13 @@ class EquipmentController extends Controller
                 return ['error' => $issued.' '.str('unit')->plural($issued).' of '.$equipment->equipment_name
                     .' '.($issued === 1 ? 'has' : 'have').' been issued and '.$out.' '.($out === 1 ? 'is' : 'are')
                     .' currently borrowed, so the total cannot go below '.($out + $issued).'.'];
+            }
+
+            $identityChanged = collect(['brand', 'model', 'serial_numbers'])
+                ->contains(fn ($field) => array_key_exists($field, $details) && (string) $details[$field] !== (string) $equipment->{$field});
+            if ($identityChanged && ! $correctionConfirmed && $equipment->borrowTransactions()->exists()) {
+                return ['field' => 'correction', 'error' => 'Changing the brand, model or serial numbers of '.$equipment->equipment_name
+                    .' rewrites its borrow history. Use Replace if it is a different item, or confirm it is just a correction.'];
             }
 
             $before = $this->snapshot($equipment);
@@ -203,6 +214,9 @@ class EquipmentController extends Controller
     public function restore($id)
     {
         $equipment = Equipment::findOrFail($id);
+        if ($equipment->isReplaced()) {
+            return redirect()->back()->with('error', $equipment->equipment_name.' was replaced. The new record carries on; the old one stays as history.');
+        }
         if ($equipment->isClosed() && $equipment->balance() <= 0) {
             return redirect()->back()->with('error', $equipment->equipment_name
                 .' was closed at zero balance. Add stock to it from Add equipment to reopen it.');
@@ -355,6 +369,127 @@ class EquipmentController extends Controller
                 : $quantity.' '.$source->unit.' of '.$source->equipment_name.' moved to '.$to->name.'; '
                     .$source->quantity.' '.($source->quantity === 1 ? 'stays' : 'stay').' in '.($from->name ?? 'the old location').'.'
                     .(! empty($closed) ? $source->closedNotice() : '')];
+        });
+
+        if (isset($result['error'])) {
+            return redirect()->back()->withErrors([$result['field'] ?? 'quantity' => $result['error']])->withInput();
+        }
+
+        return redirect()->back()->with('success', $result['message']);
+    }
+
+    public function replace(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'equipment_name' => 'required|string|max:255',
+            'description' => 'nullable|string|max:500',
+            'category' => 'nullable|string|max:60',
+            'loan_type' => ['required', Rule::in(array_keys(Equipment::LOAN_TYPES))],
+            'unit' => 'required|string|max:20',
+            'location_id' => ['required', 'integer', Rule::exists('locations', 'id')->whereNull('deactivated_at')],
+            'quantity' => 'required|integer|min:1',
+            'reason' => 'required|string|min:5|max:500',
+            'replace_units' => 'nullable|integer|min:1',
+            'return_log_id' => 'nullable|integer|exists:return_logs,id',
+        ], [
+            'reason.required' => 'Say why the item is being replaced — it stays on both records.',
+            'reason.min' => 'Give a reason of at least 5 characters.',
+            'quantity.min' => 'The new record needs at least one unit.',
+            'location_id.exists' => 'Choose an active laboratory or office.',
+        ]);
+        $validated['category'] = Equipment::canonicalCategory($validated['category'] ?? null);
+        $details = $this->validatedDetails($request);
+
+        $result = DB::transaction(function () use ($validated, $details, $id) {
+            $old = Equipment::whereKey($id)->lockForUpdate()->firstOrFail();
+
+            if ($old->isRetired()) {
+                return ['error' => $old->equipment_name.' is '.strtolower($old->availabilityState()['label']).' and cannot be replaced.'];
+            }
+
+            $out = $old->unitsOut();
+            $movable = max(0, $old->quantity - $out - $old->unitsIssued());
+            $units = (int) ($validated['replace_units'] ?? $old->quantity);
+            $whole = $units >= $old->quantity;
+
+            if ($whole && $out > 0) {
+                return ['error' => $out.' '.str('unit')->plural($out).' of '.$old->equipment_name.' '.($out === 1 ? 'is' : 'are')
+                    .' out with borrowers. Check them in first, or replace only the '.$movable.' on the shelf.'];
+            }
+            if (! $whole && $units > $movable) {
+                return ['field' => 'replace_units', 'error' => 'Only '.$movable.' '.str('unit')->plural($movable).' of '.$old->equipment_name.' are on the shelf to replace.'];
+            }
+
+            $log = isset($validated['return_log_id']) ? ReturnLog::with('borrowTransaction')->find($validated['return_log_id']) : null;
+            if ($log && $log->borrowTransaction?->equipment_id !== $old->id) {
+                return ['error' => 'That return log is for a different item.'];
+            }
+
+            $new = new Equipment(Arr::only($validated, ['equipment_name', 'description', 'category', 'loan_type', 'unit', 'location_id', 'quantity']) + $details);
+            $new->available_quantity = $new->quantity;
+            $new->status = $new->lendableStatus();
+            $new->save();
+
+            $old->replaced_by_id = $new->id;
+            $old->replaced_at = now();
+            $old->replacement_reason = $validated['reason'];
+            $closed = false;
+            if ($whole) {
+                $old->retired_at = now();
+                $old->retire_reason = Equipment::RETIRE_REPLACED;
+                $old->status = $old->lendableStatus();
+                $old->save();
+            } else {
+                $old->quantity -= $units;
+                $old->reserveStock($units);
+                $closed = $old->closeIfDepleted();
+            }
+
+            ActivityLog::record('equipment_added', [
+                'equipment' => $new,
+                'quantity' => $new->quantity,
+                'status_to' => $new->status,
+                'details' => 'Added '.$new->equipment_name.' as the replacement for '.$old->equipment_name.' (#'.$old->id.').',
+                'meta' => $this->snapshot($new) + ['replaces_equipment_id' => $old->id],
+            ]);
+            ActivityLog::record('equipment_replaced', [
+                'equipment' => $old,
+                'quantity' => $units,
+                'status_from' => 'Available',
+                'status_to' => $whole ? 'Replaced' : 'Partly replaced',
+                'details' => ($whole ? 'Replaced ' : 'Replaced '.$units.' '.$old->unit.' of ').$old->equipment_name
+                    .' with '.$new->equipment_name.' (#'.$new->id.'): '.$validated['reason'],
+                'meta' => [
+                    'old_equipment_id' => $old->id, 'old' => $old->equipment_name,
+                    'new_equipment_id' => $new->id, 'new' => $new->equipment_name,
+                    'reason' => $validated['reason'], 'units_replaced' => $units, 'new_quantity' => (int) $new->quantity,
+                    'whole_record' => $whole, 'return_log_id' => $log?->id,
+                ],
+            ]);
+
+            $resolved = false;
+            if ($log && $log->isIncident() && ! $log->isResolved()) {
+                $log->resolution = 'Replaced by '.$new->equipment_name.' (#'.$new->id.'): '.$validated['reason'];
+                $log->resolved_at = now();
+                $log->resolved_by = Auth::id();
+                $log->save();
+                ActivityLog::record('return_incident_resolved', [
+                    'loan' => $log->borrowTransaction,
+                    'quantity' => $log->borrowTransaction?->quantity,
+                    'status_from' => 'Unresolved',
+                    'status_to' => 'Resolved',
+                    'details' => 'Resolved: '.$log->resolution,
+                    'meta' => ['return_log_id' => $log->id, 'condition' => $log->condition, 'resolution' => $log->resolution],
+                ]);
+                $resolved = true;
+            }
+
+            return ['message' => ($whole
+                ? $old->equipment_name.' replaced by '.$new->equipment_name.'. The old record keeps its history.'
+                : $units.' '.$old->unit.' of '.$old->equipment_name.' replaced by '.$new->equipment_name.'; '
+                    .$old->quantity.' '.($old->quantity === 1 ? 'remains' : 'remain').' on the old record.')
+                .($closed ? $old->closedNotice() : '')
+                .($resolved ? ' The return incident is marked resolved.' : '')];
         });
 
         if (isset($result['error'])) {

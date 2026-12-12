@@ -18,7 +18,7 @@ class ItemRequestController extends Controller
     public function index(Request $request)
     {
         $locationFilter = Location::rememberedFilter($request);
-        $requests = ItemRequest::with(['user', 'equipment', 'location', 'decider'])
+        $requests = ItemRequest::with(['user', 'equipment', 'equipment.replacedBy:id,equipment_name,location_id', 'location', 'decider'])
             ->when($locationFilter, fn ($query) => $query->where('location_id', $locationFilter))
             ->orderBy('requested_date')
             ->orderBy('id')
