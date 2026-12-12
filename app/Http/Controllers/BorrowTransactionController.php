@@ -182,7 +182,7 @@ class BorrowTransactionController extends Controller
 
                 [$borrowAt, $dueAt] = $this->handoverMoments($items, $validated['borrow_date'], $validated['return_date'] ?? null);
 
-                $tally = ['out' => 0, 'issued' => 0, 'timed' => false];
+                $tally = ['out' => 0, 'issued' => 0, 'timed' => false, 'closed' => []];
 
                 foreach ($validated['equipment'] as $equipmentId) {
                     if (! isset($validated['quantities'][$equipmentId])) {
@@ -224,6 +224,10 @@ class BorrowTransactionController extends Controller
 
                     ActivityLog::recordHandover($loan);
 
+                    if ($issued && $equipment->closeIfDepleted()) {
+                        $tally['closed'][] = $equipment->closedNotice();
+                    }
+
                     $tally[$issued ? 'issued' : 'out'] += $quantity;
                     $tally['timed'] = $tally['timed'] || $timed;
                 }
@@ -245,7 +249,8 @@ class BorrowTransactionController extends Controller
             $parts[] = $result['issued'].' '.str('unit')->plural($result['issued']).' issued, not expected back';
         }
 
-        return redirect()->back()->with('success', ($result['out'] > 0 ? 'Borrow' : 'Issue').' recorded — '.implode('; ', $parts).'.');
+        return redirect()->back()->with('success', ($result['out'] > 0 ? 'Borrow' : 'Issue').' recorded — '.implode('; ', $parts).'.'
+            .implode('', $result['closed']));
     }
 
     private function handoverMoments(Collection $items, string $borrowInput, ?string $returnInput): array

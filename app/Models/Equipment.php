@@ -11,7 +11,7 @@ class Equipment extends Model
     protected $table = 'equipment';
 
     protected $fillable = [
-        'equipment_name', 'description', 'category', 'location_id', 'loan_type', 'quantity', 'unit', 'available_quantity', 'status', 'retired_at',
+        'equipment_name', 'description', 'category', 'location_id', 'loan_type', 'quantity', 'unit', 'available_quantity', 'status', 'retired_at', 'retire_reason',
         'brand', 'model', 'serial_numbers', 'property_numbers', 'specifications', 'date_acquired', 'acquisition_cost', 'notes',
     ];
 
@@ -33,6 +33,12 @@ class Equipment extends Model
 
     public const DEFAULT_UNIT = 'pc';
 
+    public const RETIRE_MANUAL = 'manual';
+
+    public const RETIRE_BALANCE_ZERO = 'balance_zero';
+
+    public const RETIRE_REPLACED = 'replaced';
+
     protected $attributes = ['loan_type' => self::LOAN_RETURNABLE, 'unit' => self::DEFAULT_UNIT];
 
     protected function casts(): array
@@ -52,25 +58,73 @@ class Equipment extends Model
         return $this->belongsTo(Location::class);
     }
 
-    // shortcut: same name, brand, model, unit and borrow type (case-insensitive); Prompt 33 is to define the real match.
-    public static function findMatch(self $source, int $locationId): ?self
+    // Same name + brand + model + location, ignoring case and spaces; open or closed (never manually retired).
+    public static function findMatch(string $name, ?string $brand, ?string $model, int $locationId, ?int $exceptId = null): ?self
     {
-        $same = fn ($column, $value) => fn ($query) => $value === null || $value === ''
-            ? $query->where(fn ($q) => $q->whereNull($column)->orWhere($column, ''))
-            : $query->whereRaw('lower('.$column.') = ?', [mb_strtolower($value)]);
+        $key = fn (?string $value) => str_replace(' ', '', mb_strtolower(trim((string) $value)));
+        $column = fn (string $column) => "replace(lower(coalesce({$column}, '')), ' ', '') = ?";
 
         return static::query()
             ->where('location_id', $locationId)
-            ->whereKeyNot($source->id)
-            ->whereNull('retired_at')
-            ->where('loan_type', $source->loan_type)
-            ->tap($same('equipment_name', $source->equipment_name))
-            ->tap($same('brand', $source->brand))
-            ->tap($same('model', $source->model))
-            ->tap($same('unit', $source->unit))
+            ->when($exceptId, fn ($query) => $query->whereKeyNot($exceptId))
+            ->where(fn ($query) => $query->whereNull('retired_at')->orWhere('retire_reason', self::RETIRE_BALANCE_ZERO))
+            ->whereRaw($column('equipment_name'), [$key($name)])
+            ->whereRaw($column('brand'), [$key($brand)])
+            ->whereRaw($column('model'), [$key($model)])
+            ->orderByRaw('retired_at is not null')
             ->orderBy('id')
             ->lockForUpdate()
             ->first();
+    }
+
+    // Units the office still holds. Borrowed units count; issued ones are gone.
+    public function balance(): int
+    {
+        return (int) $this->quantity - $this->unitsIssued();
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->isRetired() && $this->retire_reason === self::RETIRE_BALANCE_ZERO;
+    }
+
+    // Call inside the transaction that lowered the balance. Returns true when it closed the item.
+    public function closeIfDepleted(): bool
+    {
+        if ($this->isRetired() || $this->balance() > 0) {
+            return false;
+        }
+
+        $before = $this->status;
+        $this->retired_at = now();
+        $this->retire_reason = self::RETIRE_BALANCE_ZERO;
+        $this->status = $this->lendableStatus();
+        $this->save();
+
+        ActivityLog::record('equipment_closed', [
+            'equipment' => $this,
+            'quantity' => (int) $this->quantity,
+            'status_from' => $before,
+            'status_to' => 'Closed',
+            'details' => $this->equipment_name.' reached zero balance and was closed: all '.$this->quantity.' '.$this->unit.' issued.',
+            'meta' => ['quantity' => (int) $this->quantity, 'issued' => $this->unitsIssued()],
+        ]);
+
+        return true;
+    }
+
+    public function closedNotice(): string
+    {
+        return ' '.$this->equipment_name.' reached zero balance and was closed.';
+    }
+
+    // Clears a zero-balance close before stock is added back; the caller saves.
+    public function reopen(): void
+    {
+        if ($this->isClosed()) {
+            $this->retired_at = null;
+            $this->retire_reason = null;
+        }
     }
 
     public function brandModel(): ?string
@@ -267,7 +321,7 @@ class Equipment extends Model
     public function availabilityState(): array
     {
         if ($this->isRetired()) {
-            return ['key' => 'retired', 'label' => 'Retired', 'tone' => 'neutral'];
+            return ['key' => 'retired', 'label' => $this->isClosed() ? 'Closed — zero balance' : 'Retired', 'tone' => 'neutral'];
         }
 
         $available = (int) $this->available_quantity;

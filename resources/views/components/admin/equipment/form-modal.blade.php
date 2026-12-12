@@ -20,6 +20,38 @@
             <input type="hidden" name="id" id="equipment-id">
 
             <div class="px-6 pb-5 space-y-4">
+                <div data-match-panel hidden role="status" aria-live="polite">
+                    <div class="p-4 space-y-3 border rounded-lg border-warning-300 bg-warning-50">
+                        <div>
+                            <p class="flex items-center gap-2 text-base font-semibold text-warning-800">
+                                <i class="text-sm fas fa-triangle-exclamation" aria-hidden="true"></i> This item already exists
+                            </p>
+                            <p data-match-text class="mt-1 text-sm text-neutral-800 text-pretty"></p>
+                        </div>
+                        <input type="hidden" name="match_id" data-match-id disabled>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="submit" name="match_action" value="restock" data-match-restock
+                                    class="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50">
+                                <i class="text-sm fas fa-plus" aria-hidden="true"></i> Add <span data-match-qty></span> to existing
+                            </button>
+                            <button type="button" data-match-separate
+                                    class="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-50">
+                                Create separate record
+                            </button>
+                        </div>
+                        <div data-match-reason hidden>
+                            <label for="equipment-separate-reason" class="block text-sm font-medium text-neutral-800">Why does this need its own record?</label>
+                            <textarea id="equipment-separate-reason" name="separate_reason" rows="2" minlength="5" maxlength="500" disabled
+                                      placeholder="e.g. Different batch bought for the capstone lab, tracked on its own property card"
+                                      class="mt-1.5 w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-base text-neutral-900 placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30"></textarea>
+                            <button type="submit" name="match_action" value="separate" data-match-separate-submit disabled
+                                    class="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-md border border-neutral-800 bg-neutral-800 px-4 py-2 text-sm font-semibold text-white hover:bg-neutral-900 disabled:cursor-not-allowed disabled:opacity-50">
+                                Create separate record
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <div>
                     <label for="equipment-name" class="block text-base font-medium text-neutral-800">Equipment name</label>
                     <input type="text" id="equipment-name" name="equipment_name" required maxlength="255" data-autofocus

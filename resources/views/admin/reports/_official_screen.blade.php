@@ -24,7 +24,7 @@
         'borrowers' => ['fa-handshake', 'Nothing borrowed in this date range', 'No borrows or issues were recorded between '.$meta['range'].'. Voided transactions are never listed.'],
         'inventory' => $narrowed
             ? ['fa-filter-circle-xmark', 'No equipment matches these filters', 'Retired equipment is not part of the inventory report.']
-            : ['fa-boxes-stacked', 'No equipment in use', 'Equipment added on the inventory screen appears here. Retired items are left out.'],
+            : ['fa-boxes-stacked', 'No equipment in use', 'Equipment added on the inventory screen appears here. Retired items are left out, and closed (zero balance) items show only with Show closed.'],
         'not-returned' => ['fa-circle-check', 'Everything has been returned', 'No borrowed item is out right now. Issued items are given for good, so they never appear here.'],
         'most-borrowed' => ['fa-chart-simple', 'Nothing borrowed in this date range', 'Nothing was lent or issued between '.$meta['range'].'. Try a wider range.'],
         'defective' => $narrowed
@@ -83,6 +83,11 @@
                             <p class="mt-1.5 text-sm font-medium text-danger-700">{{ $filterErrors['status'] }}</p>
                         @endisset
                     </div>
+                    <label class="flex items-center gap-2 self-end min-h-[44px] text-sm font-medium text-neutral-800">
+                        <input type="checkbox" name="show_closed" value="1" @checked(! empty($filters['show_closed']))
+                               class="w-4 h-4 accent-primary-600">
+                        Show closed
+                    </label>
                 @endif
 
                 @if($report === 'most-borrowed')

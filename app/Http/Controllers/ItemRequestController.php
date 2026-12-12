@@ -131,7 +131,7 @@ class ItemRequestController extends Controller
 
         if ($isApprove) {
             try {
-                $loan = DB::transaction(function () use ($itemRequest) {
+                [$loan, $closedItem] = DB::transaction(function () use ($itemRequest) {
                     $equipment = Equipment::where('id', $itemRequest->equipment_id)->lockForUpdate()->firstOrFail();
 
                     if ($equipment->isRetired()) {
@@ -193,7 +193,9 @@ class ItemRequestController extends Controller
                     ]);
                     ActivityLog::recordHandover($loan, ['meta' => ['request_id' => $itemRequest->id]]);
 
-                    return $loan;
+                    $closedItem = $equipment->closeIfDepleted();
+
+                    return [$loan, $closedItem];
                 });
             } catch (ValidationException $e) {
                 return back()->withErrors($e->errors())->withInput();
@@ -203,7 +205,8 @@ class ItemRequestController extends Controller
             $who = $itemRequest->user->name ?? 'the borrower';
 
             if ($loan->status === 'Issued') {
-                return back()->with('success', 'Approved — '.$what.' issued to '.$who.', not expected back.');
+                return back()->with('success', 'Approved — '.$what.' issued to '.$who.', not expected back.'
+                    .($closedItem ? $loan->equipment->closedNotice() : ''));
             }
 
             $due = $loan->timed ? $loan->return_date->format('g:i A') : $loan->return_date->format('M j');

@@ -47,6 +47,24 @@ class EquipmentController extends Controller
         $validated['category'] = Equipment::canonicalCategory($validated['category'] ?? null);
         $validated += $this->validatedDetails($request);
 
+        $match = Equipment::findMatch($validated['equipment_name'], $validated['brand'] ?? null, $validated['model'] ?? null, (int) $validated['location_id']);
+        $action = $request->input('match_action');
+        $separateReason = null;
+
+        if ($match && $action === 'restock' && (int) $request->input('match_id') === $match->id) {
+            return $this->restock($match->id, (int) $validated['quantity']);
+        }
+        if ($match && $action === 'separate') {
+            $reason = trim((string) $request->input('separate_reason'));
+            if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+                return redirect()->back()->withInput()->with('equipment_match', $this->matchSummary($match))
+                    ->withErrors(['separate_reason' => 'Say why this needs its own record (5 to 500 characters) — it stays in the log.']);
+            }
+            $separateReason = $reason;
+        } elseif ($match) {
+            return redirect()->back()->withInput()->with('equipment_match', $this->matchSummary($match));
+        }
+
         $equipment = new Equipment($validated);
         $equipment->available_quantity = $validated['quantity'];
         $equipment->status = $equipment->lendableStatus();
@@ -58,7 +76,10 @@ class EquipmentController extends Controller
             'status_to' => $equipment->status,
             'details' => 'Added '.$equipment->equipment_name.': '.$equipment->quantity.' '
                 .str('unit')->plural($equipment->quantity).', '.$equipment->loanTypeLabel().'.',
-            'meta' => $this->snapshot($equipment),
+            'meta' => $this->snapshot($equipment) + array_filter([
+                'separate_from_equipment_id' => $match?->id,
+                'separate_reason' => $separateReason,
+            ]),
         ]);
 
         return redirect()->back()->with('success', $equipment->equipment_name.' added — '.$validated['quantity'].' of '.$validated['quantity'].' available.'
@@ -113,6 +134,9 @@ class EquipmentController extends Controller
             $equipment->unit = $validated['unit'] ?? $equipment->unit;
             $equipment->fill($details);
             $equipment->available_quantity = $validated['quantity'] - $out - $issued;
+            if ($equipment->isClosed() && $validated['quantity'] - $issued > 0) {
+                $equipment->reopen();
+            }
             $equipment->status = $equipment->lendableStatus();
             $equipment->save();
 
@@ -131,7 +155,7 @@ class EquipmentController extends Controller
                 ]);
             }
 
-            return ['equipment' => $equipment];
+            return ['equipment' => $equipment, 'closed' => $equipment->closeIfDepleted()];
         });
 
         if (isset($result['error'])) {
@@ -141,7 +165,8 @@ class EquipmentController extends Controller
         $equipment = $result['equipment'];
 
         return redirect()->back()->with('success', $equipment->equipment_name.' updated — now reads '
-            .$equipment->available_quantity.' of '.$equipment->quantity.' available.'.$this->serialWarning($equipment));
+            .$equipment->available_quantity.' of '.$equipment->quantity.' available.'.$this->serialWarning($equipment)
+            .($result['closed'] ? $equipment->closedNotice() : ''));
     }
 
     public function retire($id)
@@ -155,6 +180,7 @@ class EquipmentController extends Controller
         $out = $equipment->unitsOut();
         $statusBefore = $equipment->status;
         $equipment->retired_at = now();
+        $equipment->retire_reason = Equipment::RETIRE_MANUAL;
         $equipment->status = $equipment->lendableStatus();
         $equipment->save();
 
@@ -177,8 +203,13 @@ class EquipmentController extends Controller
     public function restore($id)
     {
         $equipment = Equipment::findOrFail($id);
+        if ($equipment->isClosed() && $equipment->balance() <= 0) {
+            return redirect()->back()->with('error', $equipment->equipment_name
+                .' was closed at zero balance. Add stock to it from Add equipment to reopen it.');
+        }
         $wasRetired = $equipment->isRetired();
         $equipment->retired_at = null;
+        $equipment->retire_reason = null;
         $equipment->status = $equipment->lendableStatus();
         $equipment->save();
 
@@ -280,11 +311,18 @@ class EquipmentController extends Controller
                 $source->save();
                 $target = $source;
             } else {
+                $target = Equipment::findMatch($source->equipment_name, $source->brand, $source->model, $to->id, $source->id);
+                if ($target && (mb_strtolower($target->unit) !== mb_strtolower($source->unit) || $target->loan_type !== $source->loan_type)) {
+                    return ['error' => $target->equipment_name.' in '.$to->name.' is the same item but is counted in '.$target->unit
+                        .' as '.$target->loanTypeLabel().'. Make the unit and borrow type match on both records first.'];
+                }
+
                 $source->quantity -= $quantity;
                 $source->reserveStock($quantity);
+                $closed = $source->closeIfDepleted();
 
-                $target = Equipment::findMatch($source, $to->id);
                 if ($target) {
+                    $target->reopen();
                     $target->quantity += $quantity;
                     $target->releaseStock($quantity);
                 } else {
@@ -315,7 +353,8 @@ class EquipmentController extends Controller
             return ['message' => $target->is($source)
                 ? $source->equipment_name.' moved to '.$to->name.'.'
                 : $quantity.' '.$source->unit.' of '.$source->equipment_name.' moved to '.$to->name.'; '
-                    .$source->quantity.' '.($source->quantity === 1 ? 'stays' : 'stay').' in '.($from->name ?? 'the old location').'.'];
+                    .$source->quantity.' '.($source->quantity === 1 ? 'stays' : 'stay').' in '.($from->name ?? 'the old location').'.'
+                    .(! empty($closed) ? $source->closedNotice() : '')];
         });
 
         if (isset($result['error'])) {
@@ -381,6 +420,50 @@ class EquipmentController extends Controller
             'date_acquired' => $equipment->date_acquired?->toDateString(),
             'acquisition_cost' => $equipment->acquisition_cost,
             'notes' => $equipment->notes,
+        ];
+    }
+
+    private function restock(int $id, int $quantity)
+    {
+        $result = DB::transaction(function () use ($id, $quantity) {
+            $item = Equipment::whereKey($id)->lockForUpdate()->firstOrFail();
+            $wasClosed = $item->isClosed();
+            $balanceBefore = $item->balance();
+
+            $item->reopen();
+            $item->quantity += $quantity;
+            $item->releaseStock($quantity);
+
+            ActivityLog::record('equipment_restocked', [
+                'equipment' => $item,
+                'quantity' => $quantity,
+                'status_from' => $wasClosed ? 'Closed' : null,
+                'status_to' => $wasClosed ? $item->status : null,
+                'details' => 'Added '.$quantity.' '.$item->unit.' to '.$item->equipment_name.' (balance '
+                    .$balanceBefore.' → '.$item->balance().')'.($wasClosed ? '; it was closed and is open again' : '').'.',
+                'meta' => ['balance_before' => $balanceBefore, 'balance_after' => $item->balance(), 'reopened' => $wasClosed],
+            ]);
+
+            return [$item, $wasClosed];
+        });
+
+        [$item, $wasClosed] = $result;
+
+        return redirect()->back()->with('success', 'Added '.$quantity.' '.$item->unit.' to the existing '.$item->equipment_name
+            .' — balance now '.$item->balance().'.'.($wasClosed ? ' It was closed and is open again.' : ''));
+    }
+
+    private function matchSummary(Equipment $match): array
+    {
+        return [
+            'id' => $match->id,
+            'name' => $match->equipment_name,
+            'brand_model' => $match->brandModel(),
+            'location' => Location::whereKey($match->location_id)->value('name'),
+            'balance' => $match->balance(),
+            'quantity' => (int) $match->quantity,
+            'unit' => $match->unit,
+            'closed' => $match->isClosed(),
         ];
     }
 

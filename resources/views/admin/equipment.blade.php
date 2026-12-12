@@ -280,8 +280,9 @@
                                 </button>
 
                                 <button type="button"
-                                        class="grid w-10 h-10 border rounded-md place-items-center border-neutral-300 bg-white text-neutral-600 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700"
-                                        title="Remove {{ $item->equipment_name }}" aria-label="Remove {{ $item->equipment_name }}"
+                                        class="grid w-10 h-10 border rounded-md place-items-center border-neutral-300 bg-white text-neutral-600 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-300 disabled:hover:bg-white disabled:hover:text-neutral-600"
+                                        title="{{ $item->isClosed() ? 'Closed at zero balance — add stock from Add equipment to reopen it' : 'Remove '.$item->equipment_name }}" aria-label="Remove {{ $item->equipment_name }}"
+                                        @disabled($item->isClosed())
                                         data-remove-trigger data-dialog="remove-dialog"
                                         data-title="{{ $item->isRetired() ? 'Restore '.$item->equipment_name.'?' : 'Remove '.$item->equipment_name.'?' }}"
                                         data-body="{{ $item->isRetired()
@@ -368,6 +369,43 @@ document.addEventListener('DOMContentLoaded', function () {
     const locationCurrent = modal.querySelector('[data-location-current]');
     let current = null;
 
+    const matchPanel = modal.querySelector('[data-match-panel]');
+    const matchId = modal.querySelector('[data-match-id]');
+    const matchReasonWrap = modal.querySelector('[data-match-reason]');
+    const matchReason = document.getElementById('equipment-separate-reason');
+    const matchSeparateSubmit = modal.querySelector('[data-match-separate-submit]');
+    const matchRestock = modal.querySelector('[data-match-restock]');
+    const MATCH = @json(session('equipment_match'));
+    const OLD = @json(session('equipment_match') ? session()->getOldInput() : null);
+
+    function showMatch(match) {
+        modal.querySelector('[data-match-text]').textContent = match.name
+            + (match.brand_model ? ' · ' + match.brand_model : '') + ' in ' + (match.location || 'this location')
+            + ' — balance ' + match.balance + ' of ' + match.quantity + ' ' + match.unit
+            + (match.closed ? '. It is closed at zero balance; adding stock reopens it.' : '.');
+        matchId.value = match.id;
+        matchId.disabled = false;
+        matchPanel.hidden = false;
+        submit.style.display = 'none';
+        syncMatch();
+    }
+
+    function hideMatch() {
+        matchPanel.hidden = true;
+        matchId.disabled = true;
+        matchReasonWrap.hidden = true;
+        matchReason.disabled = true;
+        matchReason.value = '';
+        submit.style.display = '';
+    }
+
+    function syncMatch() {
+        const qty = parseInt(qtyField.value, 10);
+        modal.querySelector('[data-match-qty]').textContent = isNaN(qty) ? '' : qty;
+        matchRestock.disabled = isNaN(qty) || qty < 1;
+        matchSeparateSubmit.disabled = matchReason.value.trim().length < 5;
+    }
+
     const ADD_URL = @json(route('admin.equipment.store'));
     const UPDATE_URL = @json(route('admin.equipment.update'));
     const DEFAULT_UNIT = @json(\App\Models\Equipment::DEFAULT_UNIT);
@@ -425,6 +463,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function open(data) {
         editing = !!(data && data.id);
+        hideMatch();
         current = editing ? data : null;
         locationPick.hidden = editing;
         locationFixed.hidden = !editing;
@@ -492,6 +531,20 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     locationSelect.addEventListener('change', sync);
+
+    // Changing what identifies the item means the server has to look for a match again.
+    [nameField, detailFields.brand, detailFields.model, locationSelect].forEach(function (field) {
+        field.addEventListener('input', function () { if (!matchPanel.hidden) hideMatch(); });
+        field.addEventListener('change', function () { if (!matchPanel.hidden) hideMatch(); });
+    });
+    qtyField.addEventListener('input', syncMatch);
+    matchReason.addEventListener('input', syncMatch);
+    modal.querySelector('[data-match-separate]').addEventListener('click', function () {
+        matchReasonWrap.hidden = false;
+        matchReason.disabled = false;
+        matchReason.focus();
+        syncMatch();
+    });
 
     const transferModal = document.getElementById('transfer-modal');
     const transferForm = document.getElementById('transfer-form');
@@ -566,6 +619,28 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     sync();
+
+    if (MATCH && OLD) {
+        open(null);
+        nameField.value = OLD.equipment_name || '';
+        categoryField.value = OLD.category || '';
+        descField.value = OLD.description || '';
+        qtyField.value = OLD.quantity || 1;
+        unitField.value = OLD.unit || DEFAULT_UNIT;
+        locationSelect.value = OLD.location_id || locationSelect.value;
+        loanTypeOptions.forEach(function (option) { option.checked = option.value === (OLD.loan_type || 'returnable'); });
+        const oldKeys = { brand: 'brand', model: 'model', serials: 'serial_numbers', properties: 'property_numbers',
+            specifications: 'specifications', dateAcquired: 'date_acquired', cost: 'acquisition_cost', notes: 'notes' };
+        Object.keys(oldKeys).forEach(function (key) { detailFields[key].value = OLD[oldKeys[key]] || ''; });
+        notesPanel.open = detailFields.notes.value.trim() !== '';
+        sync();
+        showMatch(MATCH);
+        if (OLD.match_action === 'separate') {
+            modal.querySelector('[data-match-separate]').click();
+            matchReason.value = OLD.separate_reason || '';
+            syncMatch();
+        }
+    }
 });
 
 document.addEventListener('DOMContentLoaded', function () {
