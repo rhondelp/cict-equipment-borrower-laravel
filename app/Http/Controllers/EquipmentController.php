@@ -32,6 +32,7 @@ class EquipmentController extends Controller
             'unit' => 'required|string|max:20',
         ]);
         $validated['category'] = Equipment::canonicalCategory($validated['category'] ?? null);
+        $validated += $this->validatedDetails($request);
 
         $equipment = new Equipment($validated);
         $equipment->available_quantity = $validated['quantity'];
@@ -47,7 +48,8 @@ class EquipmentController extends Controller
             'meta' => $this->snapshot($equipment),
         ]);
 
-        return redirect()->back()->with('success', $equipment->equipment_name.' added — '.$validated['quantity'].' of '.$validated['quantity'].' available.');
+        return redirect()->back()->with('success', $equipment->equipment_name.' added — '.$validated['quantity'].' of '.$validated['quantity'].' available.'
+            .$this->serialWarning($equipment));
     }
 
     public function update(Request $request)
@@ -62,8 +64,9 @@ class EquipmentController extends Controller
             'unit' => 'sometimes|required|string|max:20',
         ]);
         $validated['category'] = Equipment::canonicalCategory($validated['category'] ?? null);
+        $details = $this->validatedDetails($request);
 
-        $result = DB::transaction(function () use ($validated) {
+        $result = DB::transaction(function () use ($validated, $details) {
             $equipment = Equipment::where('id', $validated['id'])->lockForUpdate()->firstOrFail();
             $out = $equipment->unitsOut();
             $loanType = $validated['loan_type'] ?? $equipment->loan_type;
@@ -95,6 +98,7 @@ class EquipmentController extends Controller
             $equipment->loan_type = $loanType;
             $equipment->quantity = $validated['quantity'];
             $equipment->unit = $validated['unit'] ?? $equipment->unit;
+            $equipment->fill($details);
             $equipment->available_quantity = $validated['quantity'] - $out - $issued;
             $equipment->status = $equipment->lendableStatus();
             $equipment->save();
@@ -108,7 +112,7 @@ class EquipmentController extends Controller
                     'status_to' => $equipment->status,
                     'details' => 'Edited '.$equipment->equipment_name.': '.(ActivityLog::changeWords($changes, [
                         'equipment_name' => 'name', 'quantity' => 'total', 'available_quantity' => 'available',
-                        'loan_type' => 'borrow type',
+                        'loan_type' => 'borrow type', 'acquisition_cost' => 'cost',
                     ]) ?: 'status '.$statusBefore.' → '.$equipment->status).'.',
                     'meta' => ['changes' => $changes],
                 ]);
@@ -124,7 +128,7 @@ class EquipmentController extends Controller
         $equipment = $result['equipment'];
 
         return redirect()->back()->with('success', $equipment->equipment_name.' updated — now reads '
-            .$equipment->available_quantity.' of '.$equipment->quantity.' available.');
+            .$equipment->available_quantity.' of '.$equipment->quantity.' available.'.$this->serialWarning($equipment));
     }
 
     public function retire($id)
@@ -267,7 +271,59 @@ class EquipmentController extends Controller
             'quantity' => $equipment->quantity,
             'unit' => $equipment->unit,
             'available_quantity' => $equipment->available_quantity,
+            'brand' => $equipment->brand,
+            'model' => $equipment->model,
+            'serial_numbers' => $equipment->serial_numbers,
+            'property_numbers' => $equipment->property_numbers,
+            'specifications' => $equipment->specifications,
+            'date_acquired' => $equipment->date_acquired?->toDateString(),
+            'acquisition_cost' => $equipment->acquisition_cost,
+            'notes' => $equipment->notes,
         ];
+    }
+
+    private function validatedDetails(Request $request): array
+    {
+        $details = $request->validate([
+            'brand' => 'nullable|string|max:100',
+            'model' => 'nullable|string|max:100',
+            'serial_numbers' => 'nullable|string|max:5000',
+            'property_numbers' => 'nullable|string|max:5000',
+            'specifications' => 'nullable|string|max:2000',
+            'date_acquired' => 'nullable|date|before_or_equal:today',
+            'acquisition_cost' => 'nullable|numeric|min:0|max:9999999999.99',
+            'notes' => 'nullable|string|max:2000',
+        ], [
+            'brand.max' => 'Keep the brand to 100 characters.',
+            'model.max' => 'Keep the model to 100 characters.',
+            'serial_numbers.max' => 'The serial number list is too long — 5,000 characters at most.',
+            'property_numbers.max' => 'The property number list is too long — 5,000 characters at most.',
+            'specifications.max' => 'Keep the specifications to 2,000 characters.',
+            'date_acquired.date' => 'Enter the date acquired as a real date.',
+            'date_acquired.before_or_equal' => 'The date acquired cannot be in the future.',
+            'acquisition_cost.numeric' => 'Enter the cost as a number, such as 12500 or 12500.50.',
+            'acquisition_cost.min' => 'The cost cannot be negative.',
+            'acquisition_cost.max' => 'That cost is too large to store.',
+            'notes.max' => 'Keep the notes to 2,000 characters.',
+        ]);
+
+        foreach (['serial_numbers', 'property_numbers'] as $field) {
+            if (array_key_exists($field, $details)) {
+                $details[$field] = implode("\n", Equipment::lines($details[$field])) ?: null;
+            }
+        }
+
+        return $details;
+    }
+
+    private function serialWarning(Equipment $equipment): string
+    {
+        $serials = count($equipment->serialList());
+
+        return $serials > $equipment->quantity
+            ? ' Note: '.$serials.' serial numbers are listed for '.$equipment->quantity.' '
+                .str('unit')->plural($equipment->quantity).' — check the list.'
+            : '';
     }
 
     private function withLoanAggregates()

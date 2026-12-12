@@ -683,7 +683,7 @@ class ReportsController extends Controller
             ->map(fn (Equipment $item) => [
                 (int) $item->quantity,
                 $item->unit,
-                $item->equipment_name.($item->description ? ' — '.$item->description : ''),
+                $item->equipment_name.(($item->brandModel() ?? $item->description) ? ' — '.($item->brandModel() ?? $item->description) : ''),
                 self::INVENTORY_STATUSES[$item->isServiceable() ? 'serviceable' : 'non-serviceable'],
             ])
             ->all();

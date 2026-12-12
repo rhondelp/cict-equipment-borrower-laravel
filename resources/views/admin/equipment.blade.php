@@ -112,7 +112,7 @@
                     </label>
                 </div>
 
-                <div class="hidden gap-4 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-600 bg-neutral-50 border-b border-neutral-200 md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_9rem_9rem]">
+                <div class="hidden gap-4 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-600 bg-neutral-50 border-b border-neutral-200 md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_9rem_12rem]">
                     <div>Equipment</div>
                     <div class="text-right">Availability</div>
                     <div>Status</div>
@@ -142,11 +142,11 @@
                                     : '');
                         @endphp
                         <div data-list-row data-chip="{{ $chipKeys->implode(' ') }}"
-                             data-search="{{ strtolower($item->equipment_name.' '.$item->description.' '.$item->loanTypeLabel()) }}"
+                             data-search="{{ strtolower($item->equipment_name.' '.$item->brandModel().' '.$item->description.' '.$item->loanTypeLabel().' '.implode(' ', $item->serialList()).' '.implode(' ', $item->propertyList())) }}"
                              data-sort-name="{{ $item->equipment_name }}"
                              data-sort-available="{{ $item->available_quantity }}"
                              data-sort-quantity="{{ $item->quantity }}"
-                             class="grid gap-3 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_9rem_9rem] md:items-center md:gap-4 hover:bg-neutral-50">
+                             class="grid gap-3 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_9rem_12rem] md:items-center md:gap-4 hover:bg-neutral-50">
 
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -158,6 +158,9 @@
                                         </x-slot:status>
                                     </x-ui.badge>
                                 </div>
+                                @if($item->brandModel())
+                                    <p data-brand-model class="mt-0.5 text-sm font-medium text-neutral-700">{{ $item->brandModel() }}</p>
+                                @endif
                                 <p class="mt-0.5 text-sm text-neutral-600 text-pretty">{{ $item->description ?: 'No description yet' }}</p>
                             </div>
 
@@ -178,6 +181,61 @@
                             </div>
 
                             <div class="flex items-center gap-2 md:justify-end">
+                                @php
+                                    $serials = $item->serialList();
+                                    $properties = $item->propertyList();
+                                    $detailRows = [
+                                        'Category' => $item->category,
+                                        'Borrow type' => $item->loanTypeLabel(),
+                                        'Stock' => $item->available_quantity.' of '.$item->quantity.' '.$item->unit.' available'.($out > 0 ? ' · '.$out.' out' : ''),
+                                        'Status' => $state['label'],
+                                        'Description' => $item->description,
+                                        'Brand' => $item->brand,
+                                        'Model' => $item->model,
+                                        'Serial no(s).' => $serials,
+                                        'Property no(s).' => $properties,
+                                        'Specifications' => $item->specifications,
+                                        'Date acquired' => $item->date_acquired?->format('M j, Y'),
+                                        'Cost' => $item->acquisition_cost !== null ? '₱'.number_format((float) $item->acquisition_cost, 2) : null,
+                                        'Extra notes' => $item->notes,
+                                    ];
+                                @endphp
+                                <button type="button"
+                                        class="grid w-10 h-10 border rounded-md place-items-center border-neutral-300 bg-white text-neutral-700 hover:border-primary-300 hover:text-primary-700"
+                                        title="Details for {{ $item->equipment_name }}" aria-label="Details for {{ $item->equipment_name }}"
+                                        data-equipment-details-open
+                                        data-name="{{ $item->equipment_name }}"
+                                        data-subtitle="{{ $item->brandModel() }}">
+                                    <i class="text-base fas fa-circle-info" aria-hidden="true"></i>
+                                </button>
+                                <template data-equipment-details>
+                                    <dl class="grid gap-x-4 gap-y-1 sm:gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
+                                        @foreach($detailRows as $label => $value)
+                                            <dt class="pt-2 text-sm font-semibold text-neutral-600 sm:pt-0">{{ $label }}</dt>
+                                            <dd class="min-w-0 text-base break-words text-neutral-900">
+                                                @if(is_array($value))
+                                                    @if($value)
+                                                        <ul class="font-mono text-sm space-y-0.5">
+                                                            @foreach($value as $line)
+                                                                <li>{{ $line }}</li>
+                                                            @endforeach
+                                                        </ul>
+                                                        @if($label === 'Serial no(s).' && count($value) > $item->quantity)
+                                                            <p class="mt-1 text-sm font-medium text-warning-700">{{ count($value) }} serial numbers for {{ $item->quantity }} {{ str('unit')->plural($item->quantity) }}.</p>
+                                                        @endif
+                                                    @else
+                                                        <span class="text-neutral-500">—</span>
+                                                    @endif
+                                                @elseif(filled($value))
+                                                    <span class="whitespace-pre-line">{{ $value }}</span>
+                                                @else
+                                                    <span class="text-neutral-500">—</span>
+                                                @endif
+                                            </dd>
+                                        @endforeach
+                                    </dl>
+                                </template>
+
                                 <button type="button"
                                         class="grid w-10 h-10 border rounded-md place-items-center border-neutral-300 bg-white text-neutral-700 hover:border-primary-300 hover:text-primary-700"
                                         title="Edit {{ $item->equipment_name }}" aria-label="Edit {{ $item->equipment_name }}"
@@ -189,6 +247,14 @@
                                         data-loan-type="{{ $item->loan_type }}"
                                         data-quantity="{{ $item->quantity }}"
                                         data-unit="{{ $item->unit }}"
+                                        data-brand="{{ $item->brand }}"
+                                        data-model="{{ $item->model }}"
+                                        data-serials="{{ $item->serial_numbers }}"
+                                        data-properties="{{ $item->property_numbers }}"
+                                        data-specifications="{{ $item->specifications }}"
+                                        data-date-acquired="{{ $item->date_acquired?->toDateString() }}"
+                                        data-cost="{{ $item->acquisition_cost }}"
+                                        data-notes="{{ $item->notes }}"
                                         data-out="{{ $out }}">
                                     <i class="text-base fas fa-pen" aria-hidden="true"></i>
                                 </button>
@@ -243,6 +309,7 @@
 
 @include('components.admin.equipment.form-modal')
 @include('components.admin.equipment.maintenance-modal')
+@include('components.admin.equipment.details-modal')
 
 <x-ui.remove-dialog
     id="remove-dialog"
@@ -271,6 +338,19 @@ document.addEventListener('DOMContentLoaded', function () {
     const nameError = modal.querySelector('[data-error-for="equipment-name"]');
     const loanTypeOptions = modal.querySelectorAll('[data-loan-type-option]');
     const loanTypeLocked = modal.querySelector('[data-loan-type-locked]');
+    const serialField = document.getElementById('equipment-serials');
+    const serialWarning = modal.querySelector('[data-serial-warning]');
+    const notesPanel = modal.querySelector('[data-notes-panel]');
+    const detailFields = {
+        brand: document.getElementById('equipment-brand'),
+        model: document.getElementById('equipment-model'),
+        serials: serialField,
+        properties: document.getElementById('equipment-properties'),
+        specifications: document.getElementById('equipment-specifications'),
+        dateAcquired: document.getElementById('equipment-date-acquired'),
+        cost: document.getElementById('equipment-cost'),
+        notes: document.getElementById('equipment-notes'),
+    };
 
     const ADD_URL = @json(route('admin.equipment.store'));
     const UPDATE_URL = @json(route('admin.equipment.update'));
@@ -289,6 +369,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
         unitError.hidden = unitOk;
         unitError.textContent = 'Say what the quantity is counted in — pc, set, box.';
+
+        const serials = serialField.value.split(/\r?\n/).filter(function (line) { return line.trim() !== ''; }).length;
+        serialWarning.hidden = !(qtyOk && serials > qty);
+        serialWarning.textContent = serials + ' serial numbers for ' + qty + ' ' + (qty === 1 ? 'unit' : 'units')
+            + ' — you can still save, but check the list.';
 
         nameError.hidden = nameOk || name.length === 0;
         nameError.textContent = 'Give the item a name of at least two characters.';
@@ -332,6 +417,10 @@ document.addEventListener('DOMContentLoaded', function () {
         qtyField.value = editing ? data.quantity : 1;
         unitField.value = editing ? (data.unit || DEFAULT_UNIT) : DEFAULT_UNIT;
         qtyField.min = editing ? Math.max(unitsOut, 0) : 1;
+        Object.keys(detailFields).forEach(function (key) {
+            detailFields[key].value = editing ? (data[key] || '') : '';
+        });
+        notesPanel.open = detailFields.notes.value.trim() !== '';
 
         const currentType = (editing && data.loanType) || 'returnable';
         const typeLocked = editing && unitsOut > 0;
@@ -371,11 +460,32 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    [nameField, qtyField, unitField].forEach(function (field) {
+    [nameField, qtyField, unitField, serialField].forEach(function (field) {
         field.addEventListener('input', sync);
     });
 
     sync();
+});
+
+document.addEventListener('DOMContentLoaded', function () {
+    const modal = document.getElementById('equipment-details-modal');
+    if (!modal) return;
+
+    const title = modal.querySelector('[data-details-title]');
+    const subtitle = modal.querySelector('[data-details-subtitle]');
+    const body = modal.querySelector('[data-details-body]');
+
+    document.addEventListener('click', function (event) {
+        const trigger = event.target.closest('[data-equipment-details-open]');
+        if (!trigger) return;
+
+        const template = trigger.parentElement.querySelector('template[data-equipment-details]');
+        title.textContent = trigger.dataset.name;
+        subtitle.textContent = trigger.dataset.subtitle || '';
+        subtitle.hidden = !trigger.dataset.subtitle;
+        body.replaceChildren(template.content.cloneNode(true));
+        window.appUI.openModal('equipment-details-modal');
+    });
 });
 
 document.addEventListener('DOMContentLoaded', function () {

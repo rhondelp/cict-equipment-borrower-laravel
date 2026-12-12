@@ -10,7 +10,14 @@ class Equipment extends Model
 {
     protected $table = 'equipment';
 
-    protected $fillable = ['equipment_name', 'description', 'category', 'loan_type', 'quantity', 'unit', 'available_quantity', 'status', 'retired_at'];
+    protected $fillable = [
+        'equipment_name', 'description', 'category', 'loan_type', 'quantity', 'unit', 'available_quantity', 'status', 'retired_at',
+        'brand', 'model', 'serial_numbers', 'property_numbers', 'specifications', 'date_acquired', 'acquisition_cost', 'notes',
+    ];
+
+    public const DETAIL_FIELDS = [
+        'brand', 'model', 'serial_numbers', 'property_numbers', 'specifications', 'date_acquired', 'acquisition_cost', 'notes',
+    ];
 
     public const LOAN_RETURNABLE = 'returnable';
 
@@ -30,7 +37,27 @@ class Equipment extends Model
 
     protected function casts(): array
     {
-        return ['retired_at' => 'datetime'];
+        return ['retired_at' => 'datetime', 'date_acquired' => 'date', 'acquisition_cost' => 'decimal:2'];
+    }
+
+    public function brandModel(): ?string
+    {
+        return trim($this->brand.' '.$this->model) ?: null;
+    }
+
+    public function serialList(): array
+    {
+        return static::lines($this->serial_numbers);
+    }
+
+    public function propertyList(): array
+    {
+        return static::lines($this->property_numbers);
+    }
+
+    public static function lines(?string $text): array
+    {
+        return array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) $text)), fn ($line) => $line !== ''));
     }
 
     public function releaseStock(int $quantity, ?BorrowTransaction $loan = null): void

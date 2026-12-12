@@ -69,15 +69,6 @@
                     <p class="mt-2 text-sm text-neutral-600">Borrowers see equipment grouped by this when they make a request.</p>
                 </div>
 
-                <div>
-                    <label for="equipment-description" class="flex items-baseline gap-2 text-base font-medium text-neutral-800">
-                        Description <span class="text-sm font-normal text-neutral-600">optional</span>
-                    </label>
-                    <textarea id="equipment-description" name="description" rows="2" maxlength="500"
-                              placeholder="What it is and what it is used for"
-                              class="mt-2 w-full rounded-md border border-neutral-300 px-4 py-3 text-base text-neutral-900 placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30"></textarea>
-                </div>
-
                 <div class="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3">
                 <div class="min-w-0">
                     <label for="equipment-quantity" data-quantity-label class="block text-base font-medium text-neutral-800">Units to add</label>
@@ -113,6 +104,83 @@
                     <span data-equipment-preview-dot class="w-2 h-2 rounded-full shrink-0 bg-success-600" aria-hidden="true"></span>
                     <span data-equipment-preview-text>Will be listed as 1 of 1 available</span>
                 </p>
+
+                <div>
+                    <label for="equipment-description" class="flex items-baseline gap-2 text-base font-medium text-neutral-800">
+                        Description <span class="text-sm font-normal text-neutral-600">optional</span>
+                    </label>
+                    <textarea id="equipment-description" name="description" rows="2" maxlength="500"
+                              placeholder="What it is and what it is used for"
+                              class="mt-2 w-full rounded-md border border-neutral-300 px-4 py-3 text-base text-neutral-900 placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30"></textarea>
+                </div>
+
+                <fieldset class="pt-4 space-y-4 border-t border-neutral-200">
+                    <legend class="float-left w-full text-base font-semibold text-neutral-900">
+                        Specifications <span class="text-sm font-normal text-neutral-600">all optional</span>
+                    </legend>
+
+                    <div class="grid gap-3 clear-left sm:grid-cols-2">
+                        <div>
+                            <label for="equipment-brand" class="block text-base font-medium text-neutral-800">Brand</label>
+                            <input type="text" id="equipment-brand" name="brand" maxlength="100" autocomplete="off" placeholder="e.g. Epson"
+                                   class="mt-2 w-full rounded-md border border-neutral-300 px-4 py-3 text-base text-neutral-900 placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30">
+                        </div>
+                        <div>
+                            <label for="equipment-model" class="block text-base font-medium text-neutral-800">Model</label>
+                            <input type="text" id="equipment-model" name="model" maxlength="100" autocomplete="off" placeholder="e.g. EB-X51"
+                                   class="mt-2 w-full rounded-md border border-neutral-300 px-4 py-3 text-base text-neutral-900 placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="equipment-serials" class="block text-base font-medium text-neutral-800">Serial no(s).</label>
+                        <textarea id="equipment-serials" name="serial_numbers" rows="3" maxlength="5000" aria-describedby="equipment-serials-hint"
+                                  placeholder="One per line"
+                                  class="mt-2 w-full rounded-md border border-neutral-300 px-4 py-3 font-mono text-sm text-neutral-900 placeholder:font-sans placeholder:text-base placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30"></textarea>
+                        <p id="equipment-serials-hint" class="mt-2 text-sm text-neutral-600">One per line, one for each unit. Blank lines are dropped.</p>
+                        <p data-serial-warning class="mt-1 text-sm font-medium text-warning-700" hidden></p>
+                    </div>
+
+                    <div>
+                        <label for="equipment-properties" class="block text-base font-medium text-neutral-800">Property no(s).</label>
+                        <textarea id="equipment-properties" name="property_numbers" rows="2" maxlength="5000"
+                                  placeholder="One per line"
+                                  class="mt-2 w-full rounded-md border border-neutral-300 px-4 py-3 font-mono text-sm text-neutral-900 placeholder:font-sans placeholder:text-base placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30"></textarea>
+                    </div>
+
+                    <div>
+                        <label for="equipment-specifications" class="block text-base font-medium text-neutral-800">Specifications</label>
+                        <textarea id="equipment-specifications" name="specifications" rows="3" maxlength="2000"
+                                  placeholder="e.g. 3,600 lumens, XGA, HDMI + VGA"
+                                  class="mt-2 w-full rounded-md border border-neutral-300 px-4 py-3 text-base text-neutral-900 placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30"></textarea>
+                    </div>
+
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label for="equipment-date-acquired" class="block text-base font-medium text-neutral-800">Date acquired</label>
+                            <input type="date" id="equipment-date-acquired" name="date_acquired" max="{{ today()->toDateString() }}"
+                                   class="mt-2 w-full min-h-[48px] rounded-md border border-neutral-300 px-4 py-3 text-base text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30">
+                        </div>
+                        <div>
+                            <label for="equipment-cost" class="block text-base font-medium text-neutral-800">Cost (₱)</label>
+                            <input type="number" id="equipment-cost" name="acquisition_cost" min="0" step="0.01" inputmode="decimal" placeholder="0.00"
+                                   class="mt-2 w-full min-h-[48px] rounded-md border border-neutral-300 px-4 py-3 text-base tabular-nums text-neutral-900 placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30">
+                        </div>
+                    </div>
+                </fieldset>
+
+                <details data-notes-panel class="border rounded-lg group border-neutral-200">
+                    <summary class="flex items-center justify-between gap-3 px-4 py-3 text-base font-medium list-none cursor-pointer min-h-[44px] text-neutral-800 [&::-webkit-details-marker]:hidden">
+                        <span>Extra notes <span class="text-sm font-normal text-neutral-600">optional</span></span>
+                        <i class="text-sm transition-transform fas fa-chevron-down text-neutral-600 group-open:rotate-180" aria-hidden="true"></i>
+                    </summary>
+                    <div class="px-4 pb-4">
+                        <label for="equipment-notes" class="sr-only">Extra notes</label>
+                        <textarea id="equipment-notes" name="notes" rows="3" maxlength="2000"
+                                  placeholder="Where it is kept, accessories that come with it, anything staff should know"
+                                  class="w-full rounded-md border border-neutral-300 px-4 py-3 text-base text-neutral-900 placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30"></textarea>
+                    </div>
+                </details>
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-t border-neutral-200 bg-neutral-50">

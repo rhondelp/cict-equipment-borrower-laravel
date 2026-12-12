@@ -105,12 +105,17 @@
                 <dt>Equipment</dt>
                 <dd>
                     @foreach($bookingLoans as $loan)
-                        {{ $loan->equipment->equipment_name ?? '—' }} × {{ $loan->quantity }} <span class="ref">#{{ $loan->id }}</span>@if(! $loop->last)<br>@endif
+                        {{ $loan->equipment->equipment_name ?? '—' }} × {{ $loan->quantity }} <span class="ref">#{{ $loan->id }}</span>
+                        @if($loan->equipment?->brandModel())<br><span class="ref">{{ $loan->equipment->brandModel() }}</span>@endif
+                        @if(! $loop->last)<br>@endif
                     @endforeach
                 </dd>
             @else
                 <dt>Equipment</dt>
-                <dd>{{ $transaction->equipment->equipment_name ?? '—' }}</dd>
+                <dd>
+                    {{ $transaction->equipment->equipment_name ?? '—' }}
+                    @if($transaction->equipment?->brandModel())<br><span class="ref">{{ $transaction->equipment->brandModel() }}</span>@endif
+                </dd>
 
                 <dt>Quantity</dt>
                 <dd>{{ $transaction->quantity }}</dd>

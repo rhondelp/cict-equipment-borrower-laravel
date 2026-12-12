@@ -57,6 +57,9 @@
                     <div class="flex flex-wrap items-start justify-between gap-4 px-5 pt-4">
                         <div class="min-w-0">
                             <h3 class="text-base font-semibold text-neutral-900">{{ $label }}</h3>
+                            @if($equipment?->brandModel())
+                                <p class="text-sm font-medium text-neutral-700" data-brand-model>{{ $equipment->brandModel() }}</p>
+                            @endif
                             <p class="mt-0.5 text-sm text-neutral-600">
                                 {{ $request->user->name ?? 'Deleted user' }}
                                 @if($request->user) · {{ $request->user->user_type }} @endif

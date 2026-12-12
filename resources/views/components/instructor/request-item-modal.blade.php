@@ -47,6 +47,9 @@
                                                class="w-4 h-4 shrink-0 accent-primary-600 request-equipment">
                                         <span class="flex-1 min-w-0">
                                             <span class="block text-base {{ $none ? 'text-neutral-500' : 'text-neutral-900' }}">{{ $item->equipment_name }}</span>
+                                            @if($item->brandModel())
+                                                <span class="block text-sm text-neutral-600" data-request-brand-model>{{ $item->brandModel() }}</span>
+                                            @endif
                                             @unless($item->isReturnable())
                                                 <span class="flex items-center gap-1.5 text-sm text-neutral-700" data-request-row-note>
                                                     <i class="text-xs fas {{ $item->isTimeLimited() ? 'fa-clock' : 'fa-box-open' }}" aria-hidden="true"></i>
