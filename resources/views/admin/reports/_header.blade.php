@@ -16,6 +16,10 @@
         <td>{{ number_format($meta['total']) }} {{ str('activity')->plural($meta['total']) }}</td>
     </tr>
     <tr>
+        <th scope="row">Laboratory / Office</th>
+        <td colspan="3" data-report-location>{{ $meta['location'] ?? \App\Http\Controllers\ReportsController::ALL_LOCATIONS }}</td>
+    </tr>
+    <tr>
         <th scope="row">Filters</th>
         <td colspan="3">{{ $meta['filters'] }}</td>
     </tr>

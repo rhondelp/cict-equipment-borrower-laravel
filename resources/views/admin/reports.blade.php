@@ -12,6 +12,7 @@
         'not-returned' => 'Everyone holding equipment right now, soonest due first. Overdue borrows are marked.',
         'most-borrowed' => 'The equipment lent most often in the date range.',
         'defective' => 'Items that came back damaged or lost and have no resolution recorded yet, newest report first.',
+        'inventory-lab' => 'Each laboratory and office: who keeps it, what it holds, what is serviceable, and what is out right now.',
     ];
 @endphp
 @if($report === 'activity')
@@ -116,6 +117,7 @@
                                 @endforeach
                             </select>
                         </div>
+                        @include('admin.reports._location_filter')
                         <div>
                             <label for="report-status" class="{{ $label }}">Status after</label>
                             <select id="report-status" name="status" class="mt-1.5 {{ $field }}">

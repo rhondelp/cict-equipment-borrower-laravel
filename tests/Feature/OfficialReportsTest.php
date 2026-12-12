@@ -121,8 +121,14 @@ class OfficialReportsTest extends TestCase
 
         $this->assertStringStartsWith("\xEF\xBB\xBF", $body, 'The CSV has no UTF-8 byte-order mark');
         $lines = preg_split("/\r\n/", rtrim(substr($body, 3), "\r\n"));
+        $rows = array_map('str_getcsv', $lines);
 
-        return array_map('str_getcsv', $lines);
+        // Since Prompt 38 every official CSV but Inventory by Laboratory ends with a Laboratory/Office column; checked in ReportsByLocationTest.
+        if (end($rows[0]) === 'Laboratory/Office') {
+            $rows = array_map(fn ($row) => array_slice($row, 0, -1), $rows);
+        }
+
+        return $rows;
     }
 
     private function screen(string $report, array $query = []): string
@@ -140,7 +146,7 @@ class OfficialReportsTest extends TestCase
         $html = $this->screen('borrowers');
 
         preg_match_all('/data-report-tab="([a-z-]+)"/', $html, $tabs);
-        $this->assertSame(['activity', 'borrowers', 'inventory', 'not-returned', 'most-borrowed', 'defective'], $tabs[1]);
+        $this->assertSame(['activity', 'borrowers', 'inventory', 'not-returned', 'most-borrowed', 'defective', 'inventory-lab'], $tabs[1]);
         $this->assertMatchesRegularExpression('/data-report-tab="borrowers"\s+aria-current="page"/', $html);
         preg_match('/<nav aria-label="Report type".*?<\/nav>/s', $html, $nav);
         $this->assertSame(1, substr_count($nav[0], 'aria-current="page"'), 'More than one report is marked current');

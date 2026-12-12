@@ -15,6 +15,10 @@
         <th scope="row">Records</th>
         <td>{{ number_format($meta['total']) }} {{ str($meta['noun'])->plural($meta['total']) }}</td>
     </tr>
+    <tr>
+        <th scope="row">Laboratory / Office</th>
+        <td colspan="3" data-report-location>{{ $meta['location'] ?? \App\Http\Controllers\ReportsController::ALL_LOCATIONS }}</td>
+    </tr>
     @if($meta['filters'] !== 'None')
         <tr>
             <th scope="row">Filters</th>

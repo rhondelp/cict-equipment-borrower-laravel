@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\BorrowTransaction;
 use App\Models\Equipment;
+use App\Models\Location;
 use App\Models\ReturnLog;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -36,7 +37,12 @@ class ReportsController extends Controller
         'not-returned' => ['tab' => 'Not Yet Returned', 'title' => 'List of Borrowers Not Yet Returned', 'dated' => false, 'noun' => 'borrow', 'file' => 'not-yet-returned'],
         'most-borrowed' => ['tab' => 'Most Borrowed', 'title' => 'Most Borrowed Equipment', 'dated' => true, 'noun' => 'item', 'file' => 'most-borrowed'],
         'defective' => ['tab' => 'Defective Items', 'title' => 'List of Defective Items', 'dated' => false, 'optional_range' => true, 'noun' => 'defect', 'file' => 'defective-items'],
+        'inventory-lab' => ['tab' => 'Inventory by Laboratory', 'title' => 'Inventory by Laboratory', 'dated' => false, 'noun' => 'laboratory / office', 'file' => 'inventory-by-laboratory'],
     ];
+
+    public const GROUPABLE = ['borrowers', 'inventory', 'not-returned', 'most-borrowed', 'defective'];
+
+    public const ALL_LOCATIONS = 'All laboratories and offices';
 
     public const COLUMNS = [
         'borrowers' => [
@@ -72,6 +78,16 @@ class ReportsController extends Controller
             ['label' => 'Item Description', 'width' => 30],
             ['label' => 'Item Defect', 'width' => 35],
         ],
+        'inventory-lab' => [
+            ['label' => 'Laboratory / Office', 'width' => 22],
+            ['label' => 'Custodian', 'width' => 18],
+            ['label' => 'Item Types', 'width' => 10, 'num' => true],
+            ['label' => 'Units', 'width' => 9, 'num' => true],
+            ['label' => 'Serviceable', 'width' => 11, 'num' => true],
+            ['label' => 'Non-serviceable', 'width' => 12, 'num' => true],
+            ['label' => 'Out Now', 'width' => 9, 'num' => true],
+            ['label' => 'Closed / Replaced', 'width' => 9, 'num' => true],
+        ],
     ];
 
     public const TOP_LIMITS = [10, 25, 50];
@@ -106,6 +122,7 @@ class ReportsController extends Controller
             'anythingRecorded' => $total > 0 || ActivityLog::query()->exists(),
             'earliest' => ActivityLog::query()->min('occurred_at'),
             'equipmentOptions' => Equipment::orderBy('equipment_name')->get(['id', 'equipment_name', 'retired_at']),
+            'locationOptions' => Location::forFilter(),
             'userOptions' => User::orderBy('name')->get(['id', 'name', 'user_type', 'deactivated_at']),
             'statusOptions' => ActivityLog::query()->whereNotNull('status_to')->distinct()->orderBy('status_to')->pluck('status_to'),
             'typeGroups' => collect(ActivityLog::GROUPS)->mapWithKeys(fn ($group) => [
@@ -122,14 +139,17 @@ class ReportsController extends Controller
         }
 
         $filters = $this->resolveFilters($request)['filters'];
-        $query = $this->reportQuery($filters)->newestFirst();
+        $query = $this->reportQuery($filters)->newestFirst()->addSelect(['location_name' => Location::select('name')
+            ->whereRaw('locations.id = coalesce((select location_id from borrow_transactions where borrow_transactions.id = activity_logs.borrow_transaction_id),'
+                .' (select location_id from equipment where equipment.id = activity_logs.equipment_id))')
+            ->limit(1)]);
 
         return response()->streamDownload(function () use ($query, $filters) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\u{FEFF}");
             fputcsv($out, [
                 'Date', 'Time', 'Activity type', 'Activity group', 'Done by', 'Done by role', 'Equipment',
-                'Affected person', 'Quantity', 'Status from', 'Status to', 'Details', 'Borrow ID',
+                'Affected person', 'Quantity', 'Status from', 'Status to', 'Details', 'Borrow ID', 'Laboratory/Office',
             ], eol: "\r\n");
 
             $rows = 0;
@@ -148,6 +168,7 @@ class ReportsController extends Controller
                     $activity->status_to,
                     $activity->details,
                     $activity->borrow_transaction_id,
+                    $activity->location_name,
                 ]), eol: "\r\n");
                 $rows++;
             }
@@ -254,6 +275,7 @@ class ReportsController extends Controller
                 'title' => self::TITLE,
                 'range' => $this->rangeWords($filters),
                 'filters' => $this->filterWords($filters),
+                'location' => $this->locationWords($filters),
                 'generated_at' => now()->format('M j, Y, g:i A'),
                 'generated_by' => $user->name.' ('.$user->user_type.')',
                 'total' => $total,
@@ -302,9 +324,20 @@ class ReportsController extends Controller
         };
     }
 
+    // A borrow entry belongs to the lab it was borrowed from; other item entries to the item's current lab.
     private function reportQuery(array $filters): Builder
     {
-        return ActivityLog::filter($filters);
+        return ActivityLog::filter($filters)->when($filters['location_id'] ?? null, fn ($query, $id) => $query->where(fn ($at) => $at
+            ->whereIn('borrow_transaction_id', BorrowTransaction::select('id')->where('location_id', $id))
+            ->orWhere(fn ($item) => $item->whereNull('borrow_transaction_id')
+                ->whereIn('equipment_id', Equipment::select('id')->where('location_id', $id)))));
+    }
+
+    private function locationWords(array $filters): string
+    {
+        return isset($filters['location_id'])
+            ? (Location::whereKey($filters['location_id'])->value('name') ?? 'Location #'.$filters['location_id'])
+            : self::ALL_LOCATIONS;
     }
 
     private function recordExport(string $format, int $rows, array $filters, ?string $report = null): void
@@ -352,7 +385,7 @@ class ReportsController extends Controller
     public function resolveFilters(Request $request): array
     {
         $input = collect($request->query())
-            ->only(['from', 'to', 'type', 'equipment_id', 'user_id', 'status', 'q'])
+            ->only(['from', 'to', 'type', 'equipment_id', 'user_id', 'status', 'q', 'location_id'])
             ->map(fn ($value) => is_string($value) ? trim($value) : $value)
             ->filter(fn ($value) => $value !== null && $value !== '')
             ->all();
@@ -365,6 +398,7 @@ class ReportsController extends Controller
             'type' => ['string', Rule::in($validTypes)],
             'equipment_id' => 'integer|min:1',
             'user_id' => 'integer|min:1',
+            'location_id' => 'integer|min:1',
             'status' => 'string|max:30',
             'q' => 'string|max:100',
         ], [
@@ -447,6 +481,9 @@ class ReportsController extends Controller
         if (isset($filters['status'])) {
             $applied['Status'] = $filters['status'];
         }
+        if (isset($filters['location_id'])) {
+            $applied['Laboratory / Office'] = $this->locationWords($filters);
+        }
         if (isset($filters['q'])) {
             $applied['Search'] = '“'.$filters['q'].'”';
         }
@@ -474,6 +511,7 @@ class ReportsController extends Controller
         return response()->view('admin.reports', $data + [
             'rowsPage' => $rowsPage,
             'categoryOptions' => $report === 'inventory' ? Equipment::categoriesInUse() : collect(),
+            'locationOptions' => Location::forFilter(),
         ])->header('Cache-Control', 'no-store, private');
     }
 
@@ -484,15 +522,17 @@ class ReportsController extends Controller
         return response()->streamDownload(function () use ($data, $report) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\u{FEFF}");
-            fputcsv($out, array_column($data['columns'], 'label'), eol: "\r\n");
+            $withLab = $report !== 'inventory-lab';
+            fputcsv($out, array_merge(array_column($data['columns'], 'label'), $withLab ? ['Laboratory/Office'] : []), eol: "\r\n");
 
-            foreach ($data['rows'] as $row) {
-                fputcsv($out, array_map(fn ($cell) => self::csvCell(self::cellText($cell)), $row), eol: "\r\n");
+            foreach ($data['items'] as $item) {
+                $cells = array_merge($item['cells'], $withLab ? [$item['location'] ?? '—'] : []);
+                fputcsv($out, array_map(fn ($cell) => self::csvCell(self::cellText($cell)), $cells), eol: "\r\n");
             }
 
             fclose($out);
 
-            $this->recordExport('CSV', count($data['rows']), $data['filters'], $report);
+            $this->recordExport('CSV', count($data['items']), $data['filters'], $report);
         }, $this->officialFilename($report, $data['filters'], 'csv'), [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Cache-Control' => 'no-store, private',
@@ -549,13 +589,15 @@ class ReportsController extends Controller
         $filters = $resolved['filters'];
         $definition = self::REPORTS[$report];
 
-        $rows = match ($report) {
+        $items = match ($report) {
             'borrowers' => $this->borrowerRows($filters),
             'inventory' => $this->inventoryRows($filters),
-            'not-returned' => $this->notReturnedRows(),
+            'not-returned' => $this->notReturnedRows($filters),
             'most-borrowed' => $this->mostBorrowedRows($filters),
             'defective' => $this->defectiveRows($filters),
+            'inventory-lab' => $this->inventoryByLabRows($filters),
         };
+        $rows = $this->layoutRows($items, $report, $filters);
 
         $user = $request->user();
         $ranged = isset($filters['from']);
@@ -565,6 +607,7 @@ class ReportsController extends Controller
             'definition' => $definition,
             'columns' => self::COLUMNS[$report],
             'rows' => $rows,
+            'items' => $items,
             'filters' => $filters,
             'resolved' => $resolved,
             'emptyMessage' => $this->officialEmptyMessage($report, $filters),
@@ -573,6 +616,7 @@ class ReportsController extends Controller
                 'range_label' => $ranged ? 'Date range' : 'As of',
                 'range' => $ranged ? $this->rangeWords($filters) : now()->format('M j, Y, g:i A'),
                 'filters' => $this->officialFilterWords($report, $filters),
+                'location' => $this->locationWords($filters),
                 'generated_at' => now()->format('M j, Y, g:i A'),
                 'generated_by' => $user->name.' ('.$user->user_type.')',
                 'prepared_by' => $user->name,
@@ -580,7 +624,7 @@ class ReportsController extends Controller
                     'name' => trim((string) config('office.noted_by.name', '')),
                     'position' => trim((string) config('office.noted_by.position', '')),
                 ],
-                'total' => count($rows),
+                'total' => count($items),
                 'noun' => $definition['noun'],
             ],
         ];
@@ -610,6 +654,16 @@ class ReportsController extends Controller
         }
 
         $query = fn (string $key) => is_string($value = $request->query($key)) ? trim($value) : '';
+
+        $location = $query('location_id');
+        if (ctype_digit($location) && (int) $location > 0) {
+            $filters['location_id'] = (int) $location;
+        } elseif ($location !== '') {
+            $errors['location_id'] = 'Choose a laboratory or office from the list.';
+        }
+        if (in_array($report, self::GROUPABLE, true) && $query('group') === '1') {
+            $filters['group'] = true;
+        }
 
         if ($report === 'inventory') {
             $category = $query('category');
@@ -649,11 +703,12 @@ class ReportsController extends Controller
         return BorrowTransaction::query()
             ->whereNull('voided_at')
             ->whereBetween('borrow_date', $this->dayBounds($filters))
-            ->with(['user:id,name', 'equipment:id,equipment_name,unit', 'returnLog'])
+            ->when($filters['location_id'] ?? null, fn ($query, $id) => $query->where('location_id', $id))
+            ->with(['user:id,name', 'equipment:id,equipment_name,unit', 'returnLog', 'location:id,name'])
             ->orderBy('borrow_date')
             ->orderBy('id')
             ->get()
-            ->map(fn (BorrowTransaction $loan) => [
+            ->map(fn (BorrowTransaction $loan) => $this->row($loan->location?->name, (int) $loan->quantity, [
                 $this->borrowedAtWords($loan),
                 $loan->user?->name ?? '—',
                 $this->itemWords($loan),
@@ -663,17 +718,18 @@ class ReportsController extends Controller
                     $loan->isReturned() => 'Returned',
                     default => 'Not yet returned',
                 },
-            ])
+            ]))
             ->all();
     }
 
     private function inventoryRows(array $filters): array
     {
         $query = Equipment::query()
-            ->with('replacedBy:id,equipment_name')
+            ->with(['replacedBy:id,equipment_name', 'location:id,name'])
             ->where(fn ($items) => $items->whereNull('retired_at')
                 ->orWhere('retire_reason', Equipment::RETIRE_REPLACED)
                 ->when($filters['show_closed'] ?? false, fn ($or) => $or->orWhere('retire_reason', Equipment::RETIRE_BALANCE_ZERO)))
+            ->when($filters['location_id'] ?? null, fn ($items, $id) => $items->where('location_id', $id))
             ->withExists(['returnLogs as has_open_defects' => fn ($logs) => $logs->needsFollowUp()])
             ->orderBy('equipment_name')
             ->orderBy('id');
@@ -688,7 +744,7 @@ class ReportsController extends Controller
         };
 
         return $query->get()
-            ->map(fn (Equipment $item) => [
+            ->map(fn (Equipment $item) => $this->row($item->location?->name, (int) $item->quantity, [
                 (int) $item->quantity,
                 $item->unit,
                 $item->equipment_name.(($item->brandModel() ?? $item->description) ? ' — '.($item->brandModel() ?? $item->description) : ''),
@@ -697,18 +753,19 @@ class ReportsController extends Controller
                     $item->isReplaced() => 'Replaced'.($item->replacedBy ? ' by '.$item->replacedBy->equipment_name : ''),
                     default => self::INVENTORY_STATUSES[$item->isServiceable() ? 'serviceable' : 'non-serviceable'],
                 },
-            ])
+            ]))
             ->all();
     }
 
-    private function notReturnedRows(): array
+    private function notReturnedRows(array $filters): array
     {
         return BorrowTransaction::out()
-            ->with(['user:id,name,course,year_level', 'equipment:id,equipment_name,unit'])
+            ->when($filters['location_id'] ?? null, fn ($query, $id) => $query->where('location_id', $id))
+            ->with(['user:id,name,course,year_level', 'equipment:id,equipment_name,unit', 'location:id,name'])
             ->orderBy('return_date')
             ->orderBy('id')
             ->get()
-            ->map(fn (BorrowTransaction $loan) => [
+            ->map(fn (BorrowTransaction $loan) => $this->row($loan->location?->name, (int) $loan->quantity, [
                 $loan->user?->name ?? '—',
                 $loan->user?->courseAndYear() ?? '—',
                 $this->itemWords($loan),
@@ -716,54 +773,70 @@ class ReportsController extends Controller
                 $loan->isOverdue()
                     ? ['text' => $this->dueWords($loan), 'mark' => 'Overdue']
                     : $this->dueWords($loan),
-            ])
+            ]))
             ->all();
     }
 
     private function mostBorrowedRows(array $filters): array
     {
-        $top = BorrowTransaction::query()
+        $grouped = ! empty($filters['group']);
+        $names = Location::pluck('name', 'id');
+        $columns = ['borrow_transactions.equipment_id', 'equipment.equipment_name', 'equipment.unit', 'equipment.retired_at'];
+
+        $rows = BorrowTransaction::query()
             ->join('equipment', 'equipment.id', '=', 'borrow_transactions.equipment_id')
             ->whereNull('borrow_transactions.voided_at')
             ->whereBetween('borrow_transactions.borrow_date', $this->dayBounds($filters))
-            ->groupBy('borrow_transactions.equipment_id', 'equipment.equipment_name', 'equipment.unit', 'equipment.retired_at')
+            ->when($filters['location_id'] ?? null, fn ($query, $id) => $query->where('borrow_transactions.location_id', $id))
+            ->groupBy($grouped ? array_merge($columns, ['borrow_transactions.location_id']) : $columns)
             ->selectRaw('equipment.equipment_name as name, equipment.unit as unit, equipment.retired_at as retired_at,'
-                .' COUNT(*) as times, SUM(borrow_transactions.quantity) as units')
+                .' COUNT(*) as times, SUM(borrow_transactions.quantity) as units,'
+                .' COUNT(DISTINCT borrow_transactions.location_id) as places, MIN(borrow_transactions.location_id) as place')
             ->orderByDesc('times')
             ->orderByDesc('units')
             ->orderBy('equipment.equipment_name')
-            ->limit($filters['limit'])
+            ->when(! $grouped, fn ($query) => $query->limit($filters['limit']))
             ->toBase()
             ->get();
 
-        $rank = 0;
-        $previous = null;
+        // Ranked within each laboratory when grouped, so every section has its own top N.
+        return $rows->groupBy(fn ($row) => $grouped ? (int) $row->place : 0)
+            ->flatMap(function ($set) use ($filters, $names) {
+                $rank = 0;
+                $previous = null;
 
-        return $top->values()->map(function ($row, int $index) use (&$rank, &$previous) {
-            if ((int) $row->times !== $previous) {
-                $rank = $index + 1;
-                $previous = (int) $row->times;
-            }
+                return $set->take($filters['limit'])->values()->map(function ($row, int $index) use (&$rank, &$previous, $names) {
+                    if ((int) $row->times !== $previous) {
+                        $rank = $index + 1;
+                        $previous = (int) $row->times;
+                    }
 
-            return [
-                $rank,
-                $row->name.($row->retired_at ? ' (retired)' : ''),
-                (int) $row->times,
-                (int) $row->units.' '.$row->unit,
-            ];
-        })->all();
+                    return $this->row((int) $row->places > 1 ? 'Several laboratories / offices' : $names->get($row->place), (int) $row->units, [
+                        $rank,
+                        $row->name.($row->retired_at ? ' (retired)' : ''),
+                        (int) $row->times,
+                        (int) $row->units.' '.$row->unit,
+                    ]);
+                });
+            })
+            ->values()
+            ->all();
     }
 
     private function defectiveRows(array $filters): array
     {
-        $query = ReturnLog::defects()->reorder()->orderByDesc('created_at')->orderByDesc('id');
+        $query = ReturnLog::defects()->with('borrowTransaction.equipment.location:id,name')
+            ->reorder()->orderByDesc('created_at')->orderByDesc('id');
 
         if (isset($filters['from'])) {
             $query->whereBetween('created_at', $this->dayBounds($filters));
         }
+        if (isset($filters['location_id'])) {
+            $query->whereHas('borrowTransaction.equipment', fn ($items) => $items->where('location_id', $filters['location_id']));
+        }
 
         return $query->get()
-            ->map(fn (ReturnLog $log) => [
+            ->map(fn (ReturnLog $log) => $this->row($log->borrowTransaction?->equipment?->location?->name, (int) ($log->borrowTransaction?->quantity ?? 0), [
                 $log->created_at
                     ? ['text' => $log->created_at->format('M j, Y g:i A'), 'csv' => $log->created_at->format('Y-m-d H:i')]
                     : '—',
@@ -771,7 +844,76 @@ class ReportsController extends Controller
                 $log->borrowTransaction?->equipment?->unit ?? Equipment::DEFAULT_UNIT,
                 $log->borrowTransaction?->equipment?->equipment_name ?? '—',
                 filled($log->remarks) ? trim($log->remarks) : $log->condition,
-            ])
+            ]))
+            ->all();
+    }
+
+    private function inventoryByLabRows(array $filters): array
+    {
+        return Location::query()
+            ->with('custodian:id,name')
+            ->when($filters['location_id'] ?? null, fn ($query, $id) => $query->whereKey($id))
+            ->orderBy('name')
+            ->get()
+            ->map(function (Location $location) {
+                $active = Equipment::where('location_id', $location->id)->whereNull('retired_at');
+                $types = (clone $active)->count();
+                $serviceable = (clone $active)->serviceable()->count();
+                $out = (int) BorrowTransaction::out()
+                    ->whereHas('equipment', fn ($items) => $items->where('location_id', $location->id))
+                    ->sum('quantity');
+                $gone = Equipment::where('location_id', $location->id)
+                    ->whereIn('retire_reason', [Equipment::RETIRE_BALANCE_ZERO, Equipment::RETIRE_REPLACED])->count();
+                $units = (int) (clone $active)->sum('quantity');
+
+                if (! $location->isActive() && $types + $gone + $out === 0) {
+                    return null;
+                }
+
+                return $this->row($location->name, $units, [
+                    $location->name.($location->isActive() ? '' : ' (deactivated)'),
+                    $location->custodian?->name ?? '—',
+                    $types,
+                    $units,
+                    $serviceable,
+                    $types - $serviceable,
+                    $out,
+                    $gone,
+                ]);
+            })
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    private function row(?string $location, int $units, array $cells): array
+    {
+        return ['location' => $location, 'units' => $units, 'cells' => $cells];
+    }
+
+    // Flat cells for the screen and paper, or sections with a heading and a subtotal when grouped by laboratory.
+    private function layoutRows(array $items, string $report, array $filters): array
+    {
+        if (empty($filters['group']) || ! in_array($report, self::GROUPABLE, true)) {
+            return array_column($items, 'cells');
+        }
+
+        $noun = self::REPORTS[$report]['noun'];
+
+        return collect($items)
+            ->groupBy(fn ($item) => $item['location'] ?? '')
+            ->sortBy(fn ($set, $location) => $location === '' ? [1, ''] : [0, mb_strtolower($location)])
+            ->flatMap(function ($set, $location) use ($noun) {
+                $count = $set->count();
+                $units = $set->sum('units');
+
+                return array_merge(
+                    [['section' => $location === '' ? 'No laboratory / office recorded' : $location]],
+                    $set->pluck('cells')->all(),
+                    [['subtotal' => 'Subtotal: '.$count.' '.str($noun)->plural($count).' · '.$units.' '.str('unit')->plural($units)]],
+                );
+            })
+            ->values()
             ->all();
     }
 
@@ -833,6 +975,7 @@ class ReportsController extends Controller
             isset($filters['category']) ? 'Category: '.$filters['category'] : null,
             isset($filters['status']) ? 'Status: '.self::INVENTORY_STATUSES[$filters['status']] : null,
             ! empty($filters['show_closed']) ? 'Closed items shown' : null,
+            ! empty($filters['group']) ? 'Grouped by laboratory / office' : null,
             isset($filters['limit']) ? 'Top '.$filters['limit'] : null,
         ]);
 
@@ -851,6 +994,7 @@ class ReportsController extends Controller
             'defective' => isset($filters['from'])
                 ? 'No open defects were reported between '.$this->rangeWords($filters).'.'
                 : 'No defective items. Every damaged or lost return has a resolution recorded.',
+            'inventory-lab' => 'No laboratory or office holds equipment yet.',
         };
     }
 

@@ -29,6 +29,8 @@
     .report-table td { padding: 3.5pt 4pt; vertical-align: top; border-bottom: 0.5pt solid #cbd5e1; word-wrap: break-word; }
     .report-table tr.alt td { background: #f8fafc; }
     .report-table .num { text-align: right; }
+    .report-table tr.section th { background: #e2e8f0; color: #0f172a; text-align: left; font-size: 10pt; padding: 5pt 4pt; }
+    .report-table tr.subtotal td { text-align: right; font-weight: bold; background: #f1f5f9; }
     .report-table small { font-size: 7.5pt; color: #475569; }
     .report-empty { padding: 14pt; text-align: center; color: #475569; border: 0.75pt solid #cbd5e1; }
     .report-table .mark { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.04em; color: #b91c1c; }

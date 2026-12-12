@@ -20,7 +20,7 @@ class ReportsExportTest extends TestCase
 
     private const CSV_HEADER = [
         'Date', 'Time', 'Activity type', 'Activity group', 'Done by', 'Done by role', 'Equipment',
-        'Affected person', 'Quantity', 'Status from', 'Status to', 'Details', 'Borrow ID',
+        'Affected person', 'Quantity', 'Status from', 'Status to', 'Details', 'Borrow ID', 'Laboratory/Office',
     ];
 
     private User $admin;
@@ -116,7 +116,7 @@ class ReportsExportTest extends TestCase
         $this->assertSame(self::CSV_HEADER, $rows[0]);
         $this->assertSame([
             '2026-10-06', '09:05', 'Checked in', 'Borrows', 'Quincy Jane Oliver', 'Admin', 'Projector (Epson)',
-            'Mia Santos-Ñuñez', '2', 'Borrowed', 'Returned', 'Checked in 2 × Projector (Epson) → shelf.', '',
+            'Mia Santos-Ñuñez', '2', 'Borrowed', 'Returned', 'Checked in 2 × Projector (Epson) → shelf.', '', '',
         ], $rows[1]);
     }
 

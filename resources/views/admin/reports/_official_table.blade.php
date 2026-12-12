@@ -16,6 +16,14 @@
             </thead>
             <tbody>
                 @foreach($chunk as $cells)
+                    @if(isset($cells['section']))
+                        <tr class="section"><th colspan="{{ count($columns) }}">{{ $cells['section'] }}</th></tr>
+                        @continue
+                    @endif
+                    @if(isset($cells['subtotal']))
+                        <tr class="subtotal"><td colspan="{{ count($columns) }}">{{ $cells['subtotal'] }}</td></tr>
+                        @continue
+                    @endif
                     <tr @class(['alt' => $row++ % 2 === 1])>
                         @foreach($cells as $i => $cell)
                             <td{!! ($columns[$i]['num'] ?? false) ? ' class="num"' : '' !!}>@if(is_array($cell)){{ $cell['text'] }}@if(! empty($cell['mark']))<br><b class="mark">{{ $cell['mark'] }}</b>@endif @else{{ $cell }}@endif</td>

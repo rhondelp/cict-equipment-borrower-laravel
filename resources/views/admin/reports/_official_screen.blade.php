@@ -1,7 +1,8 @@
 @php
     $filterErrors = $resolved['errors'];
-    $total = count($rows);
+    $total = $meta['total'];
     $noun = str($meta['noun'])->plural($total);
+    $groupable = in_array($report, \App\Http\Controllers\ReportsController::GROUPABLE, true);
 
     $field = 'w-full min-h-[44px] rounded-md border border-neutral-300 bg-white px-3 py-2 text-base text-neutral-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30';
     $label = 'block text-sm font-medium text-neutral-700';
@@ -17,8 +18,8 @@
 
     $optionalRange = ! empty($definition['optional_range']);
     $takesRange = $definition['dated'] || $optionalRange;
-    $hasForm = $takesRange || in_array($report, ['inventory', 'most-borrowed'], true);
-    $narrowed = isset($filters['category']) || isset($filters['status']) || ($optionalRange && isset($filters['from']));
+    $hasForm = true;
+    $narrowed = isset($filters['category']) || isset($filters['status']) || isset($filters['location_id']) || ($optionalRange && isset($filters['from']));
 
     $empty = [
         'borrowers' => ['fa-handshake', 'Nothing borrowed in this date range', 'No borrows or issues were recorded between '.$meta['range'].'. Voided transactions are never listed.'],
@@ -30,6 +31,7 @@
         'defective' => $narrowed
             ? ['fa-filter-circle-xmark', 'No defects reported in this date range', 'No open defect was reported between '.$meta['range'].'. Clear the dates to list every open defect.']
             : ['fa-screwdriver-wrench', 'No defective items', 'Every return that came back damaged or lost has a resolution recorded.'],
+        'inventory-lab' => ['fa-location-dot', 'No laboratory or office holds equipment', 'Add equipment to a laboratory or office and it is counted here.'],
     ][$report];
 
     $exportQuery = request()->except('page');
@@ -43,6 +45,7 @@
             <input type="hidden" name="report" value="{{ $report }}">
 
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                @include('admin.reports._location_filter')
                 @if($takesRange)
                     <div>
                         <label for="report-from" class="{{ $label }}">{{ $optionalRange ? 'Reported from' : 'From' }}</label>
@@ -104,6 +107,13 @@
                     </div>
                 @endif
             </div>
+
+            @if($groupable)
+                <label class="inline-flex items-center gap-2.5 min-h-[44px] text-base font-medium text-neutral-800">
+                    <input type="checkbox" name="group" value="1" @checked(! empty($filters['group'])) class="w-5 h-5 accent-primary-600">
+                    Group by laboratory / office
+                </label>
+            @endif
 
             @php
                 $rangeError = $filterErrors['range'] ?? $filterErrors['from'] ?? $filterErrors['to'] ?? null;
@@ -197,8 +207,9 @@
     @else
         <div class="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 border-b sm:px-5 border-neutral-200">
             <p class="text-base text-neutral-800" data-report-count>
-                Showing <span class="font-semibold tabular-nums">{{ number_format($rowsPage->firstItem()) }}–{{ number_format($rowsPage->lastItem()) }}</span>
-                of <span class="font-semibold tabular-nums">{{ number_format($total) }}</span> {{ $noun }}
+                <span class="font-semibold tabular-nums">{{ number_format($total) }}</span> {{ $noun }}
+                · {{ $meta['location'] }}
+                @if($rowsPage->hasPages()) · page {{ $rowsPage->currentPage() }} of {{ $rowsPage->lastPage() }} @endif
             </p>
             <p class="text-sm text-neutral-600">
                 {{ $meta['range_label'] }}: {{ $meta['range'] }}@if($meta['filters'] !== 'None') · {{ $meta['filters'] }}@endif
@@ -228,6 +239,20 @@
                 </thead>
                 <tbody class="divide-y divide-neutral-200">
                     @foreach($rowsPage as $cells)
+                        @if(isset($cells['section']))
+                            <tr class="bg-primary-50" data-report-section>
+                                <th scope="rowgroup" colspan="{{ count($columns) }}" class="px-3 py-2.5 text-base font-semibold text-left text-primary-800">
+                                    <i class="mr-1.5 text-sm fas fa-location-dot" aria-hidden="true"></i>{{ $cells['section'] }}
+                                </th>
+                            </tr>
+                            @continue
+                        @endif
+                        @if(isset($cells['subtotal']))
+                            <tr class="bg-neutral-50" data-report-subtotal>
+                                <td colspan="{{ count($columns) }}" class="px-3 py-2.5 text-base font-semibold text-right text-neutral-800">{{ $cells['subtotal'] }}</td>
+                            </tr>
+                            @continue
+                        @endif
                         <tr class="align-top hover:bg-neutral-50" data-report-row>
                             @foreach($cells as $i => $cell)
                                 <td @class(['px-3 py-3', 'text-right tabular-nums' => $columns[$i]['num'] ?? false])>
