@@ -280,6 +280,7 @@
                                         data-date-acquired="{{ $item->date_acquired?->toDateString() }}"
                                         data-cost="{{ $item->acquisition_cost }}"
                                         data-notes="{{ $item->notes }}"
+                                        data-threshold="{{ $item->low_balance_threshold }}"
                                         data-location-id="{{ $item->location_id }}"
                                         data-location-name="{{ $item->location->name ?? '' }}"
                                         data-movable="{{ max(0, $item->quantity - $out - $item->issuedNow()) }}"
@@ -394,6 +395,7 @@ document.addEventListener('DOMContentLoaded', function () {
         dateAcquired: document.getElementById('equipment-date-acquired'),
         cost: document.getElementById('equipment-cost'),
         notes: document.getElementById('equipment-notes'),
+        threshold: document.getElementById('equipment-low-balance'),
     };
 
     const locationPick = modal.querySelector('[data-location-pick]');
@@ -696,7 +698,7 @@ document.addEventListener('DOMContentLoaded', function () {
         locationSelect.value = OLD.location_id || locationSelect.value;
         loanTypeOptions.forEach(function (option) { option.checked = option.value === (OLD.loan_type || 'returnable'); });
         const oldKeys = { brand: 'brand', model: 'model', serials: 'serial_numbers', properties: 'property_numbers',
-            specifications: 'specifications', dateAcquired: 'date_acquired', cost: 'acquisition_cost', notes: 'notes' };
+            specifications: 'specifications', dateAcquired: 'date_acquired', cost: 'acquisition_cost', notes: 'notes', threshold: 'low_balance_threshold' };
         Object.keys(oldKeys).forEach(function (key) { detailFields[key].value = OLD[oldKeys[key]] || ''; });
         notesPanel.open = detailFields.notes.value.trim() !== '';
         sync();

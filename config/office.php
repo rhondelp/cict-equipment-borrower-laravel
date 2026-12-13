@@ -93,4 +93,42 @@ return [
         'position' => env('OFFICE_NOTED_BY_POSITION', ''),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Email alerts
+    |--------------------------------------------------------------------------
+    |
+    | Automatic emails, all sent through App\Support\Alerts::send(). Each one is
+    | queued and goes out after the action's transaction commits, so a mail
+    | problem can never block or undo the action; it is logged as
+    | email_failed instead. Production needs a queue worker next to
+    | schedule:run (see AGENT_CONTEXT.md).
+    |
+    | `enabled` switches each event on or off. `admin_emails` is who gets the
+    | admin alerts: OFFICE_ALERT_EMAILS as a comma-separated list, or every
+    | active admin account when it is empty. `low_balance_default` is the
+    | threshold for an item whose own "low-balance alert at" field is blank:
+    | the alert fires when available units drop to it or below.
+    |
+    */
+
+    'alerts' => [
+        'enabled' => [
+            'request_submitted' => true,   // → admins
+            'request_approved' => true,    // → borrower
+            'request_declined' => true,    // → borrower, with the reason
+            'borrow_recorded' => true,     // → borrower, admin New borrow (lent or issued)
+            'return_recorded' => true,     // → borrower
+            'return_incident' => true,     // → admins, Damaged or Lost
+            'low_balance' => true,         // → admins
+            'item_closed' => true,         // → admins, zero balance
+            'item_replaced' => true,       // → admins
+            'overdue' => true,             // → borrower, the daily notifications:return reminder
+        ],
+
+        'admin_emails' => array_values(array_filter(array_map('trim', explode(',', (string) env('OFFICE_ALERT_EMAILS', ''))))),
+
+        'low_balance_default' => 2,
+    ],
+
 ];

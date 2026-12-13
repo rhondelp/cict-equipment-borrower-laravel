@@ -162,6 +162,16 @@
                 </div>
                 <p id="equipment-unit-error" data-error-for="equipment-unit" class="-mt-2 text-sm font-medium text-danger-700" hidden></p>
 
+                <div>
+                    <label for="equipment-low-balance" class="flex items-baseline gap-2 text-base font-medium text-neutral-800">
+                        Low-balance alert at <span class="text-sm font-normal text-neutral-600">optional</span>
+                    </label>
+                    <input type="number" id="equipment-low-balance" name="low_balance_threshold" min="0" step="1" inputmode="numeric"
+                           placeholder="{{ config('office.alerts.low_balance_default') }}" aria-describedby="equipment-low-balance-hint"
+                           class="mt-2 h-12 w-full max-w-[12rem] rounded-md border border-neutral-300 px-4 text-base tabular-nums text-neutral-900 placeholder:text-neutral-500 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30">
+                    <p id="equipment-low-balance-hint" class="mt-2 text-sm text-neutral-600">Admins get one email when available units drop to this number or below. Leave blank for the default ({{ config('office.alerts.low_balance_default') }}).</p>
+                </div>
+
                 <p data-equipment-preview
                    class="flex items-center gap-2.5 rounded-lg bg-neutral-50 px-4 py-3 text-sm text-neutral-700">
                     <span data-equipment-preview-dot class="w-2 h-2 rounded-full shrink-0 bg-success-600" aria-hidden="true"></span>

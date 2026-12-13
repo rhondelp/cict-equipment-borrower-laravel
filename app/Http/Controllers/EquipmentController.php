@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\Equipment;
 use App\Models\Location;
 use App\Models\ReturnLog;
+use App\Support\Alerts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -150,6 +151,7 @@ class EquipmentController extends Controller
             }
             $equipment->status = $equipment->lendableStatus();
             $equipment->save();
+            $equipment->checkLowBalance();
 
             $changes = ActivityLog::changes($before, $this->snapshot($equipment));
             if ($changes !== [] || $statusBefore !== $equipment->status) {
@@ -160,7 +162,7 @@ class EquipmentController extends Controller
                     'status_to' => $equipment->status,
                     'details' => 'Edited '.$equipment->equipment_name.': '.(ActivityLog::changeWords($changes, [
                         'equipment_name' => 'name', 'quantity' => 'total', 'available_quantity' => 'available',
-                        'loan_type' => 'borrow type', 'acquisition_cost' => 'cost',
+                        'loan_type' => 'borrow type', 'acquisition_cost' => 'cost', 'low_balance_threshold' => 'low-balance alert',
                     ]) ?: 'status '.$statusBefore.' → '.$equipment->status).'.',
                     'meta' => ['changes' => $changes],
                 ]);
@@ -466,6 +468,7 @@ class EquipmentController extends Controller
                     'whole_record' => $whole, 'return_log_id' => $log?->id,
                 ],
             ]);
+            Alerts::itemReplaced($old, $new, $units, $whole, $validated['reason']);
 
             $resolved = false;
             if ($log && $log->isIncident() && ! $log->isResolved()) {
@@ -555,6 +558,7 @@ class EquipmentController extends Controller
             'date_acquired' => $equipment->date_acquired?->toDateString(),
             'acquisition_cost' => $equipment->acquisition_cost,
             'notes' => $equipment->notes,
+            'low_balance_threshold' => $equipment->low_balance_threshold,
         ];
     }
 
@@ -597,6 +601,7 @@ class EquipmentController extends Controller
             'date_acquired' => 'nullable|date|before_or_equal:today',
             'acquisition_cost' => 'nullable|numeric|min:0|max:9999999999.99',
             'notes' => 'nullable|string|max:2000',
+            'low_balance_threshold' => 'nullable|integer|min:0|max:1000000',
         ], [
             'brand.max' => 'Keep the brand to 100 characters.',
             'model.max' => 'Keep the model to 100 characters.',
@@ -609,6 +614,9 @@ class EquipmentController extends Controller
             'acquisition_cost.min' => 'The cost cannot be negative.',
             'acquisition_cost.max' => 'That cost is too large to store.',
             'notes.max' => 'Keep the notes to 2,000 characters.',
+            'low_balance_threshold.integer' => 'Enter the low-balance alert as a whole number, or leave it blank for the default.',
+            'low_balance_threshold.min' => 'The low-balance alert cannot be negative.',
+            'low_balance_threshold.max' => 'That low-balance alert is too large.',
         ]);
 
         foreach (['serial_numbers', 'property_numbers'] as $field) {

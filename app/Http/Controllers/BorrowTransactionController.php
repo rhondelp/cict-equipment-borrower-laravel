@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\Alerts\ReturnReminder;
 use App\Mail\ReturnNotification;
 use App\Models\ActivityLog;
 use App\Models\BorrowTransaction;
@@ -11,6 +12,7 @@ use App\Models\Location;
 use App\Models\Notification;
 use App\Models\ReturnLog;
 use App\Models\User;
+use App\Support\Alerts;
 use App\Support\BatchCode;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -98,6 +100,8 @@ class BorrowTransactionController extends Controller
         } catch (ValidationException $e) {
             return redirect()->back()->withErrors($e->errors());
         }
+
+        Alerts::returnRecorded(collect([$transaction]));
 
         $transaction->loadMissing('equipment');
         $late = $lateLabel ? ' Logged as '.$lateLabel.'.' : '';
@@ -193,6 +197,8 @@ class BorrowTransactionController extends Controller
             return redirect()->back()->withErrors($e->errors());
         }
 
+        Alerts::returnRecorded($checked->map(fn ($row) => $row[0]));
+
         $problems = $checked->filter(fn ($row) => $row[1] !== 'Good')->count();
 
         return redirect()->back()->with('success', 'Checked in all '.$checked->count().' items from '
@@ -233,7 +239,7 @@ class BorrowTransactionController extends Controller
 
                 [$borrowAt, $dueAt] = $this->handoverMoments($items, $validated['borrow_date'], $validated['return_date'] ?? null);
 
-                $tally = ['out' => 0, 'issued' => 0, 'timed' => false, 'closed' => []];
+                $tally = ['out' => 0, 'issued' => 0, 'timed' => false, 'closed' => [], 'loans' => []];
                 $batch = count(array_unique($validated['equipment'])) > 1 ? BatchCode::next() : null;
 
                 foreach ($validated['equipment'] as $equipmentId) {
@@ -284,6 +290,7 @@ class BorrowTransactionController extends Controller
                     }
 
                     $tally[$issued ? 'issued' : 'out'] += $quantity;
+                    $tally['loans'][] = $loan;
                     $tally['timed'] = $tally['timed'] || $timed;
                 }
 
@@ -292,6 +299,8 @@ class BorrowTransactionController extends Controller
         } catch (ValidationException $e) {
             return redirect()->back()->withErrors($e->errors())->withInput();
         }
+
+        Alerts::borrowRecorded(collect($result['loans']));
 
         $parts = [];
         if ($result['out'] > 0) {
@@ -472,10 +481,7 @@ class BorrowTransactionController extends Controller
                     continue;
                 }
 
-                if (! $this->safe(
-                    fn () => Mail::to($transaction->user->email)->send(new ReturnNotification($details)),
-                    'Return notification mail failed for transaction '.$transaction->id
-                )) {
+                if (! Alerts::send(new ReturnReminder($details), $transaction->user)) {
                     continue;
                 }
 

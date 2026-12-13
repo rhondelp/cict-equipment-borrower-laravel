@@ -7,6 +7,7 @@ use App\Models\BorrowTransaction;
 use App\Models\Equipment;
 use App\Models\ItemRequest;
 use App\Models\Location;
+use App\Support\Alerts;
 use App\Support\BatchCode;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -137,6 +138,8 @@ class ItemRequestController extends Controller
                 return back()->withErrors($e->errors())->withInput();
             }
 
+            Alerts::requestApproved(collect([$loan]));
+
             $what = $itemRequest->quantity.' × '.($itemRequest->equipment->equipment_name ?? 'item');
             $who = $itemRequest->user->name ?? 'the borrower';
 
@@ -152,6 +155,7 @@ class ItemRequestController extends Controller
 
         if ($isDecline) {
             $this->declineRequest($itemRequest, $validated['reason']);
+            Alerts::requestDeclined(collect([$itemRequest]), $validated['reason']);
 
             return back()->with('success', 'Declined. '.($itemRequest->user->name ?? 'The borrower').' will see your reason.');
         }
@@ -249,6 +253,8 @@ class ItemRequestController extends Controller
                 return $itemRequest;
             })->values();
         });
+
+        Alerts::requestSubmitted($created, $borrower);
 
         $names = $created->map(fn ($itemRequest) => $itemRequest->quantity.' × '.$equipment[$itemRequest->equipment_id]->equipment_name);
 
@@ -466,6 +472,7 @@ class ItemRequestController extends Controller
                 }
 
                 $notices = '';
+                $loans = collect();
                 foreach ($lines as $line) {
                     try {
                         [$loan, $closed] = $this->approveRequest($line, $released[$line->id] ?? null);
@@ -475,15 +482,17 @@ class ItemRequestController extends Controller
                             .collect($e->errors())->flatten()->first()]);
                     }
                     $notices .= $loan->releasedMismatchNote().($closed ? $loan->equipment->closedNotice() : '');
+                    $loans->push($loan);
                 }
 
-                return [$lines, $notices];
+                return [$lines, $notices, $loans];
             });
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
         }
 
-        [$lines, $notices] = $result;
+        [$lines, $notices, $loans] = $result;
+        Alerts::requestApproved($loans);
 
         return back()->with('success', 'Approved all '.$lines->count().' items for '
             .($lines->first()->user->name ?? 'the borrower').'.'.$notices);
@@ -513,6 +522,7 @@ class ItemRequestController extends Controller
         if ($lines->isEmpty()) {
             return back()->with('error', 'Nothing in that request is still waiting.');
         }
+        Alerts::requestDeclined($lines, $validated['reason']);
 
         return back()->with('success', 'Declined all '.$lines->count().' items. '
             .($lines->first()->user->name ?? 'The borrower').' will see your reason.');

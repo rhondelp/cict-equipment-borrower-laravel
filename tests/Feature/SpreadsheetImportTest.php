@@ -114,8 +114,7 @@ class SpreadsheetImportTest extends TestCase
 
         $preview = $this->actingAs($this->admin)->get(route('admin.equipment.import.preview', $token))->assertOk()->getContent();
         $this->assertSame(2, substr_count($preview, 'OK — new record'));
-        $this->assertSame(0, Equipment::count() - 0 - Equipment::whereNotNull('id')->count(), 'Nothing is saved before Import');
-        $this->assertSame(0, Equipment::count());
+        $this->assertSame(0, Equipment::count(), 'Nothing is saved before Import');
 
         $this->actingAs($this->admin)->post(route('admin.equipment.import.commit', $token))
             ->assertRedirect(route('admin.equipment'))->assertSessionHas('success', 'Import finished — 2 added, 0 restocked, 0 skipped.');

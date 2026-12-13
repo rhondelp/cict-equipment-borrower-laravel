@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Mail\ReturnNotification;
+use App\Mail\Alerts\ReturnReminder;
 use App\Models\BorrowTransaction;
 use App\Models\Equipment;
 use App\Models\ItemRequest;
@@ -342,12 +342,13 @@ class BorrowingRulesTest extends TestCase
         $this->assertSame('Issued', $issue->fresh()->status);
 
         // Reminders go to the two loans due today and still out; a timed one names its time.
-        Mail::assertSent(ReturnNotification::class, 2);
-        Mail::assertSent(ReturnNotification::class, fn ($mail) => $mail->hasTo($timedLater->user->email)
-            && str_contains($mail->details['body'], 'due back on Oct 5 at 9:00 AM'));
-        Mail::assertSent(ReturnNotification::class, fn ($mail) => $mail->hasTo($datedToday->user->email)
-            && str_contains($mail->details['body'], 'due back on Oct 5.'));
-        Mail::assertNotSent(ReturnNotification::class, fn ($mail) => $mail->hasTo($issue->user->email));
+        // Since Prompt 40 they are queued through Alerts::send() as ReturnReminder.
+        Mail::assertQueued(ReturnReminder::class, 2);
+        Mail::assertQueued(ReturnReminder::class, fn ($mail) => $mail->hasTo($timedLater->user->email)
+            && str_contains($mail->data['body'], 'due back on Oct 5 at 9:00 AM'));
+        Mail::assertQueued(ReturnReminder::class, fn ($mail) => $mail->hasTo($datedToday->user->email)
+            && str_contains($mail->data['body'], 'due back on Oct 5.'));
+        Mail::assertNotQueued(ReturnReminder::class, fn ($mail) => $mail->hasTo($issue->user->email));
 
         Carbon::setTestNow();
     }

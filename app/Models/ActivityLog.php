@@ -95,6 +95,8 @@ class ActivityLog extends Model
         'password_reset_requested' => ['label' => 'Password reset requested', 'group' => 'Account & system'],
         'password_reset_completed' => ['label' => 'Password reset', 'group' => 'Account & system'],
         'report_exported' => ['label' => 'Report exported', 'group' => 'Account & system'],
+        'email_sent' => ['label' => 'Email sent', 'group' => 'Account & system'],
+        'email_failed' => ['label' => 'Email failed', 'group' => 'Account & system'],
     ];
 
     public static function record(string $type, array $attrs = []): self

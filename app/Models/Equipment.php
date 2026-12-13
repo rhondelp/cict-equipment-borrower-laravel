@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Alerts;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
@@ -13,6 +14,7 @@ class Equipment extends Model
     protected $fillable = [
         'equipment_name', 'description', 'category', 'location_id', 'loan_type', 'quantity', 'unit', 'available_quantity', 'status', 'retired_at', 'retire_reason', 'replaced_by_id', 'replaced_at', 'replacement_reason',
         'brand', 'model', 'serial_numbers', 'property_numbers', 'specifications', 'date_acquired', 'acquisition_cost', 'notes',
+        'low_balance_threshold',
     ];
 
     public const DETAIL_FIELDS = [
@@ -43,7 +45,7 @@ class Equipment extends Model
 
     protected function casts(): array
     {
-        return ['retired_at' => 'datetime', 'replaced_at' => 'datetime', 'date_acquired' => 'date', 'acquisition_cost' => 'decimal:2'];
+        return ['retired_at' => 'datetime', 'replaced_at' => 'datetime', 'date_acquired' => 'date', 'acquisition_cost' => 'decimal:2', 'low_balance_alerted_at' => 'datetime'];
     }
 
     protected static function booted(): void
@@ -155,6 +157,7 @@ class Equipment extends Model
             'details' => $this->equipment_name.' reached zero balance and was closed: all '.$this->quantity.' '.$this->unit.' issued.',
             'meta' => ['quantity' => (int) $this->quantity, 'issued' => $this->unitsIssued()],
         ]);
+        Alerts::itemClosed($this);
 
         return true;
     }
@@ -250,6 +253,7 @@ class Equipment extends Model
         $this->save();
 
         $this->recordStatusFlip($before, $quantity, $loan);
+        $this->checkLowBalance();
     }
 
     public function reserveStock(int $quantity, ?string $message = null, ?BorrowTransaction $loan = null): void
@@ -267,6 +271,28 @@ class Equipment extends Model
         $this->save();
 
         $this->recordStatusFlip($before, $quantity, $loan);
+        $this->checkLowBalance();
+    }
+
+    public function lowBalanceThreshold(): int
+    {
+        return $this->low_balance_threshold ?? (int) config('office.alerts.low_balance_default', 2);
+    }
+
+    // Alerts the admins once when available units drop to the threshold, and re-arms when they rise
+    // above it. Skips a retired item and one about to close at zero balance (that has its own alert).
+    public function checkLowBalance(): void
+    {
+        $low = ! $this->isRetired() && $this->available_quantity <= $this->lowBalanceThreshold();
+
+        if ($low && ! $this->low_balance_alerted_at && $this->balance() > 0) {
+            $this->low_balance_alerted_at = now();
+            $this->save();
+            Alerts::lowBalance($this);
+        } elseif (! $low && $this->low_balance_alerted_at) {
+            $this->low_balance_alerted_at = null;
+            $this->save();
+        }
     }
 
     private function recordStatusFlip(?string $before, int $quantity, ?BorrowTransaction $loan): void
