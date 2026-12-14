@@ -124,7 +124,7 @@ class ReportsExportTest extends TestCase
     {
         $this->bulk(ReportsController::PER_PAGE * 2 + 20);
 
-        $this->assertCount(120, $this->details());
+        $this->assertCount(ReportsController::PER_PAGE * 2 + 20, $this->details());
     }
 
     public function test_the_csv_honours_each_filter_like_the_screen(): void

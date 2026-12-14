@@ -158,7 +158,7 @@ class EquipmentDetailsTest extends TestCase
 
         $html = $this->actingAs($this->admin)->get('/admin/equipment')->assertOk()->getContent();
 
-        $this->assertMatchesRegularExpression('/<p data-brand-model[^>]*>Epson EB-X51<\/p>/', $html);
+        $this->assertMatchesRegularExpression('/<span data-brand-model[^>]*>Epson EB-X51<\/span>/', $html);
         $this->assertSame(1, substr_count($html, 'data-brand-model'), 'An item with no brand or model shows no line');
         $this->assertStringContainsString('id="equipment-details-modal"', $html);
         $this->assertSame(2, substr_count($html, '<template data-equipment-details>'));

@@ -258,17 +258,17 @@
                         More columns to the right — scroll the table sideways.
                     </p>
                     <div data-report-scroll class="overflow-auto max-h-[75vh]" tabindex="0" role="region" aria-label="Activity report table">
-                        <table class="w-full min-w-[60rem] text-base text-left text-neutral-900 border-collapse">
+                        <table class="report-table w-full min-w-[60rem] text-base text-left text-neutral-900 border-collapse">
                             <caption class="sr-only">Activity report, newest first</caption>
                             <thead>
                                 <tr>
                                     @foreach([
                                         'Date and time' => 'min-w-[8rem]', 'Activity' => 'min-w-[10rem]', 'Done by' => 'min-w-[9.5rem]',
                                         'Equipment' => 'min-w-[9rem]', 'Affected person' => 'min-w-[9rem]', 'Qty' => 'text-right',
-                                        'Status' => 'min-w-[7.5rem]', 'Details' => 'min-w-[17rem]',
+                                        'Status' => 'min-w-[7.5rem]', 'Details' => 'min-w-[14rem]',
                                     ] as $heading => $width)
                                         <th scope="col"
-                                            class="sticky top-0 z-10 px-3 py-3 text-sm font-semibold tracking-wide uppercase whitespace-nowrap bg-neutral-100 text-neutral-700 shadow-[inset_0_-1px_0_theme(colors.neutral.300)] {{ $width }}">
+                                            class="sticky top-0 z-10 text-sm font-semibold tracking-wide uppercase whitespace-nowrap bg-neutral-100 text-neutral-700 shadow-[inset_0_-1px_0_theme(colors.neutral.300)] {{ $width }}">
                                             {{ $heading }}
                                         </th>
                                     @endforeach
@@ -277,71 +277,39 @@
                             <tbody class="divide-y divide-neutral-200">
                                 @foreach($activities as $activity)
                                     <tr class="align-top hover:bg-neutral-50" data-report-row data-type="{{ $activity->type }}">
-                                        <td class="px-3 py-3 tabular-nums">
-                                            <time datetime="{{ $activity->occurred_at->toIso8601String() }}">
-                                                <span class="block whitespace-nowrap">{{ $activity->occurred_at->format('M j, Y') }}</span>
-                                                <span class="block whitespace-nowrap text-neutral-700">{{ $activity->occurred_at->format('g:i A') }}</span>
-                                            </time>
+                                        <td class="tabular-nums whitespace-nowrap">
+                                            <time datetime="{{ $activity->occurred_at->toIso8601String() }}">{{ $activity->occurred_at->format('M j, Y') }} <span class="text-neutral-700">{{ $activity->occurred_at->format('g:i A') }}</span></time>
                                         </td>
-                                        <td class="px-3 py-3">
-                                            <span class="block font-semibold">{{ $activity->typeLabel() }}</span>
-                                            <x-ui.badge :status="$activity->groupLabel()" :variant="$groupTones[$activity->group()] ?? 'neutral'"
-                                                        class="mt-1 !px-2 !py-0.5 !text-xs whitespace-nowrap" />
+                                        <td>
+                                            <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                <span class="font-semibold whitespace-nowrap">{{ $activity->typeLabel() }}</span>
+                                                <x-ui.badge :status="$activity->groupLabel()" :variant="$groupTones[$activity->group()] ?? 'neutral'"
+                                                            class="!px-2 !py-0.5 !text-sm whitespace-nowrap" />
+                                            </span>
                                         </td>
-                                        <td class="px-3 py-3">
-                                            <span class="block {{ $activity->actor_id || $activity->actor_role ? 'font-medium' : 'text-neutral-600' }}">{{ $activity->actorLabel() }}</span>
-                                            @if($activity->actor_role)
-                                                <span class="block text-sm text-neutral-600">{{ $activity->actor_role }}</span>
-                                            @endif
+                                        <td class="max-w-[13rem]">
+                                            <span class="block list-clip {{ $activity->actor_id || $activity->actor_role ? 'font-medium' : 'text-neutral-600' }}"
+                                                  title="{{ $activity->actorLabel().($activity->actor_role ? ' · '.$activity->actor_role : '') }}">{{ $activity->actorLabel() }}@if($activity->actor_role)<span class="font-normal text-neutral-600"> · {{ $activity->actor_role }}</span>@endif</span>
                                         </td>
-                                        <td class="px-3 py-3">{{ $activity->equipment_name ?? '—' }}</td>
-                                        <td class="px-3 py-3">{{ $activity->subject_name ?? '—' }}</td>
-                                        <td class="px-3 py-3 text-right tabular-nums">{{ $activity->quantity ?? '—' }}</td>
-                                        <td class="px-3 py-3">
+                                        <td class="max-w-[12rem]"><span class="block list-clip" title="{{ $activity->equipment_name }}">{{ $activity->equipment_name ?? '—' }}</span></td>
+                                        <td class="max-w-[12rem]"><span class="block list-clip" title="{{ $activity->subject_name }}">{{ $activity->subject_name ?? '—' }}</span></td>
+                                        <td class="text-right tabular-nums">{{ $activity->quantity ?? '—' }}</td>
+                                        <td class="whitespace-nowrap">
                                             @if($activity->status_from && $activity->status_to)
-                                                <span class="block whitespace-nowrap text-neutral-700">{{ $activity->status_from }} <span aria-label="to">→</span></span>
-                                                <span class="block font-semibold whitespace-nowrap">{{ $activity->status_to }}</span>
+                                                <span class="text-neutral-700">{{ $activity->status_from }} <span aria-label="to">→</span></span>
+                                                <span class="font-semibold">{{ $activity->status_to }}</span>
                                             @else
                                                 <span class="{{ $activity->status_to ? 'font-semibold' : 'text-neutral-500' }}">{{ $activity->status_to ?? '—' }}</span>
                                             @endif
                                         </td>
-                                        <td class="px-3 py-3 text-pretty text-neutral-800">{{ $activity->details ?? '—' }}</td>
+                                        <td class="text-neutral-800"><span class="block list-clip max-w-[26rem]" title="{{ $activity->details }}">{{ $activity->details ?? '—' }}</span></td>
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
                     </div>
 
-                    @if($activities->hasPages())
-                        <nav class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t sm:px-5 border-neutral-200" aria-label="Report pages">
-                            <p class="text-base text-neutral-700">Page {{ $activities->currentPage() }} of {{ $activities->lastPage() }}</p>
-                            <div class="flex items-center gap-2">
-                                @php
-                                    $pager = [
-                                        ['First', $activities->onFirstPage() ? null : $activities->url(1), 'fa-angles-left'],
-                                        ['Previous', $activities->previousPageUrl(), 'fa-angle-left'],
-                                        ['Next', $activities->nextPageUrl(), 'fa-angle-right'],
-                                        ['Last', $activities->hasMorePages() ? $activities->url($activities->lastPage()) : null, 'fa-angles-right'],
-                                    ];
-                                @endphp
-                                @foreach($pager as [$pagerLabel, $url, $icon])
-                                    @if($url)
-                                        <a href="{{ $url }}" rel="{{ in_array($pagerLabel, ['Previous', 'Next']) ? strtolower(substr($pagerLabel, 0, 4)) : 'nofollow' }}"
-                                           class="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3.5 py-2 text-base font-semibold text-neutral-700 hover:bg-neutral-50">
-                                            @if(in_array($pagerLabel, ['First', 'Previous']))<i class="text-sm fas {{ $icon }}" aria-hidden="true"></i>@endif
-                                            {{ $pagerLabel }}
-                                            @if(in_array($pagerLabel, ['Next', 'Last']))<i class="text-sm fas {{ $icon }}" aria-hidden="true"></i>@endif
-                                        </a>
-                                    @else
-                                        <span aria-disabled="true"
-                                              class="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-base font-semibold text-neutral-400">
-                                            {{ $pagerLabel }}
-                                        </span>
-                                    @endif
-                                @endforeach
-                            </div>
-                        </nav>
-                    @endif
+                    <x-ui.pager :paginator="$activities" label="Report pages" />
                 @endif
             </x-ui.panel>
         @endif

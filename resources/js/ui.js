@@ -564,6 +564,25 @@ export function initReleasedUnits() {
   });
 }
 
+/* ------------------------------------------------------------ clamped text */
+
+// A [data-clamp] block shows one line; its [data-clamp-toggle] button ("More" / "Less") appears
+// only when the text is actually cut, and toggles the full text.
+export function initClamps() {
+  document.querySelectorAll('[data-clamp]').forEach((block) => {
+    const text = block.querySelector('[data-clamp-text]');
+    const toggle = block.querySelector('[data-clamp-toggle]');
+    if (!text || !toggle) return;
+    toggle.hidden = text.scrollWidth <= text.clientWidth + 1;
+    toggle.addEventListener('click', () => {
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      text.classList.toggle('list-clip', !open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.textContent = open ? 'Less' : 'More';
+    });
+  });
+}
+
 /* ------------------------------------------------------------------- boot */
 
 function boot() {
@@ -572,6 +591,7 @@ function boot() {
   initRemoveDialogs();
   initPickers();
   initReleasedUnits();
+  initClamps();
 }
 
 if (typeof document !== 'undefined') {

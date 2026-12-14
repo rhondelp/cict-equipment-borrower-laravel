@@ -45,66 +45,60 @@
                     </p>
                 </div>
 
+                <div class="overflow-hidden bg-white border divide-y rounded-xl border-neutral-200 divide-neutral-200">
                 @foreach($followUp as $log)
                     @php
                         $item = $log->equipment->equipment_name ?? 'Deleted equipment';
                         $quantity = $log->borrowTransaction->quantity ?? 1;
                     @endphp
-                    <article class="bg-white border rounded-xl border-neutral-200 border-l-[3px] {{ $log->conditionTone() === 'danger' ? 'border-l-danger-500' : 'border-l-warning-500' }}">
-                        <div class="flex flex-wrap items-start justify-between gap-4 px-5 pt-4">
-                            <div class="min-w-0">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <x-ui.status :label="$log->condition" :tone="$log->conditionTone()" />
-                                    <h3 class="text-base font-semibold text-neutral-900">
-                                        {{ $item }}@if($quantity > 1) <span class="text-neutral-600">×{{ $quantity }}</span>@endif
-                                    </h3>
-                                    <x-admin.location-tag :location="$log->borrowTransaction?->location" />
-                                    <x-admin.replacement-links :item="$log->equipment" />
-                                </div>
-                                <p class="mt-1 text-sm text-neutral-600">
-                                    Returned by {{ $log->borrower->name ?? 'a deleted user' }} · {{ $log->timingLine() }} ·
-                                    received by
+                    <article class="flex flex-wrap items-center justify-between list-row border-l-[3px] {{ $log->conditionTone() === 'danger' ? 'border-l-danger-500' : 'border-l-warning-500' }}">
+                        <div class="flex-1 min-w-0 basis-72">
+                            <div class="flex items-center min-w-0 gap-2">
+                                <x-ui.status :label="$log->condition" :tone="$log->conditionTone()" />
+                                <h3 class="list-title" title="{{ $item }}{{ $quantity > 1 ? ' ×'.$quantity : '' }}">
+                                    {{ $item }}@if($quantity > 1) <span class="font-normal text-neutral-600">×{{ $quantity }}</span>@endif
+                                </h3>
+                                <x-admin.replacement-links :item="$log->equipment" class="shrink-0" />
+                            </div>
+                            <p class="list-meta">
+                                @if($log->borrowTransaction?->location)<span><x-admin.location-tag :location="$log->borrowTransaction->location" /></span>@endif
+                                <span>Returned by {{ $log->borrower->name ?? 'a deleted user' }}</span>
+                                <span>{{ $log->timingLine() }}</span>
+                                <span>received by
                                     @if($log->receiver)
                                         {{ $log->receiver->name }}
                                     @else
                                         <span class="font-semibold text-warning-700">nobody recorded</span>
                                     @endif
-                                </p>
-                            </div>
-
-                            <button type="button"
-                                    class="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700"
-                                    data-resolve-trigger
-                                    data-replace="{{ $log->equipment && ! $log->equipment->isRetired()
-                                        ? json_encode($log->equipment->replaceDialogData([
-                                            'return_log_id' => $log->id,
-                                            'reason' => mb_substr($log->condition.' on return #'.$log->id.($log->remarks ? ': '.$log->remarks : ''), 0, 500),
-                                        ]))
-                                        : '' }}"
-                                    data-id="{{ $log->id }}"
-                                    data-summary="{{ $item.' · '.$log->condition.' · returned by '.($log->borrower->name ?? 'a deleted user') }}">
-                                <i class="text-sm fas fa-clipboard-check" aria-hidden="true"></i> Record outcome
-                            </button>
-                        </div>
-
-                        @if($log->remarks)
-                            <p class="px-5 pt-3 text-sm text-neutral-700 text-pretty">{{ $log->remarks }}</p>
-                        @endif
-
-                        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 mt-3 text-sm border-t border-neutral-100">
-                            <a href="{{ route('admin.transaction') }}#loan-{{ $log->borrow_transaction_id }}"
-                               class="font-semibold text-primary-700 hover:text-primary-800">
-                                Borrow record &rarr;
-                            </a>
-                            @if($log->equipment)
-                                <a href="{{ route('admin.logs.item', $log->equipment->id) }}"
-                                   class="font-semibold text-primary-700 hover:text-primary-800">
-                                    This item&rsquo;s history &rarr;
-                                </a>
+                                </span>
+                                <a href="{{ route('admin.transaction') }}#loan-{{ $log->borrow_transaction_id }}"
+                                   class="font-semibold text-primary-700 hover:text-primary-800">Borrow record &rarr;</a>
+                                @if($log->equipment)
+                                    <a href="{{ route('admin.logs.item', $log->equipment->id) }}"
+                                       class="font-semibold text-primary-700 hover:text-primary-800">This item&rsquo;s history &rarr;</a>
+                                @endif
+                            </p>
+                            @if($log->remarks)
+                                <p class="text-base text-neutral-800 text-pretty">{{ $log->remarks }}</p>
                             @endif
                         </div>
+
+                        <button type="button"
+                                class="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700"
+                                data-resolve-trigger
+                                data-replace="{{ $log->equipment && ! $log->equipment->isRetired()
+                                    ? json_encode($log->equipment->replaceDialogData([
+                                        'return_log_id' => $log->id,
+                                        'reason' => mb_substr($log->condition.' on return #'.$log->id.($log->remarks ? ': '.$log->remarks : ''), 0, 500),
+                                    ]))
+                                    : '' }}"
+                                data-id="{{ $log->id }}"
+                                data-summary="{{ $item.' · '.$log->condition.' · returned by '.($log->borrower->name ?? 'a deleted user') }}">
+                            <i class="text-sm fas fa-clipboard-check" aria-hidden="true"></i> Record outcome
+                        </button>
                     </article>
                 @endforeach
+                </div>
             </section>
         @endif
 
@@ -161,7 +155,7 @@
                     </label>
                 </div>
 
-                <div class="hidden gap-4 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-600 bg-neutral-50 border-b border-neutral-200 md:grid md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.8fr)_minmax(0,1.4fr)_minmax(0,1.2fr)]">
+                <div class="hidden list-head md:grid md:gap-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,2.4fr)_minmax(0,1.1fr)_minmax(0,1.3fr)]">
                     <div>Condition</div>
                     <div>Returned item</div>
                     <div>When</div>
@@ -182,33 +176,30 @@
                         <div data-list-row data-chip="{{ $chipKeys->implode(' ') }}"
                              data-date="{{ $log->return_date?->toDateString() }}"
                              data-search="{{ strtolower(($log->borrower->name ?? '').' '.$item.' '.$log->remarks.' '.($log->receiver->name ?? '')) }}"
-                             class="grid gap-2 px-4 py-4 sm:px-5 md:gap-4 md:items-start hover:bg-neutral-50
-                                    md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.8fr)_minmax(0,1.4fr)_minmax(0,1.2fr)]">
+                             class="grid list-row md:gap-4 md:items-start md:grid-cols-[minmax(0,1.3fr)_minmax(0,2.4fr)_minmax(0,1.1fr)_minmax(0,1.3fr)]">
 
-                            <div class="min-w-0">
+                            <div class="flex flex-wrap items-center min-w-0 gap-x-2 gap-y-1">
                                 <x-ui.status :label="$log->condition" :tone="$log->conditionTone()" />
                                 @if($log->isIncident())
-                                    <p class="mt-1 text-sm {{ $log->isResolved() ? 'text-success-700' : 'font-semibold text-danger-700' }}">
-                                        {{ $log->resolutionLine() }}
-                                    </p>
+                                    <span class="text-sm {{ $log->isResolved() ? 'text-success-700' : 'font-semibold text-danger-700' }}">{{ $log->resolutionLine() }}</span>
                                 @endif
                             </div>
 
                             <div class="min-w-0">
-                                <p class="text-base font-semibold text-neutral-900">
-                                    {{ $item }}@if($quantity > 1) <span class="text-neutral-600">×{{ $quantity }}</span>@endif
-                                    <x-admin.location-tag :location="$log->borrowTransaction?->location" class="ml-1" />
-                                    <x-admin.replacement-links :item="$log->equipment" class="ml-1" />
+                                <p class="flex items-center min-w-0 gap-x-1.5">
+                                    <span class="list-title" title="{{ $item }}{{ $quantity > 1 ? ' ×'.$quantity : '' }}">{{ $item }}@if($quantity > 1) <span class="font-normal text-neutral-600">×{{ $quantity }}</span>@endif</span>
+                                    <x-admin.replacement-links :item="$log->equipment" class="shrink-0" />
                                 </p>
+                                {{-- The damage note is the point of this page, so it is never cut short (ReturnLogsPageTest). --}}
                                 @if($log->remarks)
-                                    <p class="mt-1 text-sm text-neutral-700 text-pretty">{{ $log->remarks }}</p>
+                                    <p class="text-base text-neutral-800 text-pretty">{{ $log->remarks }}</p>
                                 @endif
                                 @if($log->isResolved())
-                                    <p class="mt-1 text-sm text-neutral-600 text-pretty">{{ $log->resolution }}</p>
+                                    <p class="text-sm list-clip text-neutral-600" title="{{ $log->resolution }}">{{ $log->resolution }}</p>
                                 @endif
 
                                 @foreach($log->notes as $note)
-                                    <p class="mt-1.5 border-l-2 border-neutral-300 pl-2.5 text-sm text-neutral-600 text-pretty" data-log-note>
+                                    <p class="border-l-2 border-neutral-300 pl-2.5 text-sm text-neutral-600 text-pretty" data-log-note>
                                         {{ $note->body }}
                                         <span class="text-neutral-500">
                                             — {{ $note->author->name ?? 'a deleted account' }}, {{ $note->created_at?->format('M j, Y') }}
@@ -216,7 +207,8 @@
                                     </p>
                                 @endforeach
 
-                                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-sm">
+                                <p class="list-meta">
+                                    @if($log->borrowTransaction?->location)<span><x-admin.location-tag :location="$log->borrowTransaction->location" /></span>@endif
                                     <a href="{{ route('admin.transaction') }}#loan-{{ $log->borrow_transaction_id }}"
                                        class="font-semibold text-primary-700 hover:text-primary-800">Borrow record &rarr;</a>
                                     @if($log->equipment)
@@ -229,7 +221,7 @@
                                             class="font-semibold text-neutral-600 hover:text-neutral-900">
                                         Add a correction
                                     </button>
-                                </div>
+                                </p>
                             </div>
 
                             <p class="text-sm {{ $isLate ? 'font-semibold text-danger-700' : 'text-neutral-700' }} tabular-nums">
@@ -237,13 +229,8 @@
                             </p>
 
                             <div class="min-w-0 text-sm">
-                                <p class="text-neutral-700 truncate">
-                                    <span class="text-neutral-500">Returned by</span> {{ $log->borrower->name ?? 'Deleted user' }}
-                                </p>
-                                <p class="truncate {{ $log->receiver ? 'text-neutral-700' : 'font-semibold text-warning-700' }}">
-                                    <span class="font-normal text-neutral-500">Received by</span>
-                                    {{ $log->receiver->name ?? 'not recorded' }}
-                                </p>
+                                <p class="list-clip text-neutral-700" title="Returned by {{ $log->borrower->name ?? 'Deleted user' }}"><span class="text-neutral-500">Returned by</span> {{ $log->borrower->name ?? 'Deleted user' }}</p>
+                                <p class="list-clip {{ $log->receiver ? 'text-neutral-700' : 'font-semibold text-warning-700' }}" title="Received by {{ $log->receiver->name ?? 'not recorded' }}"><span class="font-normal text-neutral-500">Received by</span> {{ $log->receiver->name ?? 'not recorded' }}</p>
                             </div>
                         </div>
                     @endforeach

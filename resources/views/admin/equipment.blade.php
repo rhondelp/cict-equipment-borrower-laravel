@@ -124,7 +124,7 @@
                     </label>
                 </div>
 
-                <div class="hidden gap-4 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-600 bg-neutral-50 border-b border-neutral-200 md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_9rem_15rem]">
+                <div class="hidden list-head md:grid md:grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_8.5rem_15rem] md:gap-4">
                     <div>Equipment</div>
                     <div class="text-right">Availability</div>
                     <div>Status</div>
@@ -159,45 +159,53 @@
                              data-sort-name="{{ $item->equipment_name }}"
                              data-sort-available="{{ $item->available_quantity }}"
                              data-sort-quantity="{{ $item->quantity }}"
-                             class="grid gap-3 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_9rem_15rem] md:items-center md:gap-4 hover:bg-neutral-50">
+                             class="grid list-row grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2.4fr)_minmax(0,1.2fr)_8.5rem_15rem] md:items-center md:gap-4">
 
-                            <div class="min-w-0">
-                                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                                    <p class="text-base font-semibold text-neutral-900">{{ $item->equipment_name }}</p>
-                                    <x-ui.badge variant="neutral" data-loan-type="{{ $item->loan_type }}" class="!px-2 !py-0.5">
+                            <div class="min-w-0 col-span-2 md:col-span-1">
+                                <div class="flex items-center min-w-0 gap-x-2">
+                                    <p class="list-title" title="{{ $item->equipment_name }}">{{ $item->equipment_name }}</p>
+                                    <x-ui.badge variant="neutral" data-loan-type="{{ $item->loan_type }}" class="!px-2 !py-0.5 shrink-0 whitespace-nowrap">
                                         <x-slot:status>
                                             <i class="text-xs fas {{ $loanTypeIcons[$item->loan_type] ?? 'fa-rotate-left' }}" aria-hidden="true"></i>
                                             {{ $item->loanTypeLabel() }}
                                         </x-slot:status>
                                     </x-ui.badge>
-                                    <x-admin.location-tag :location="$item->location" />
                                 </div>
-                                @if($item->brandModel())
-                                    <p data-brand-model class="mt-0.5 text-sm font-medium text-neutral-700">{{ $item->brandModel() }}</p>
+                                @if($item->location || $item->brandModel() || $item->description || $item->replaced_by_id || $item->replaces)
+                                    <p class="list-meta">
+                                        @if($item->location)
+                                            <span><x-admin.location-tag :location="$item->location" /></span>
+                                        @endif
+                                        @if($item->brandModel())
+                                            <span data-brand-model class="font-medium text-neutral-700">{{ $item->brandModel() }}</span>
+                                        @endif
+                                        @if($item->replaced_by_id || $item->replaces)
+                                            <span class="flex flex-wrap gap-x-3"><x-admin.replacement-links :item="$item" /></span>
+                                        @endif
+                                        @if($item->description)
+                                            <span class="list-clip" title="{{ $item->description }}">{{ $item->description }}</span>
+                                        @endif
+                                    </p>
                                 @endif
-                                @if($item->replaced_by_id || $item->replaces)
-                                    <p class="mt-0.5 flex flex-wrap gap-x-3"><x-admin.replacement-links :item="$item" /></p>
-                                @endif
-                                <p class="mt-0.5 text-sm text-neutral-600 text-pretty">{{ $item->description ?: 'No description yet' }}</p>
                             </div>
 
                             <div class="min-w-0">
-                                <p class="text-sm text-right text-neutral-700 tabular-nums">
+                                <p class="text-sm md:text-right text-neutral-700 tabular-nums">
                                     <span class="font-semibold">{{ $item->available_quantity }}</span> of {{ $item->quantity }} <span data-unit>{{ $item->unit }}</span> available
                                     @if($out > 0)
                                         <span class="text-neutral-600">· {{ $out }} out</span>
                                     @endif
                                 </p>
-                                <div class="h-1.5 mt-2 overflow-hidden rounded-full bg-neutral-200" role="presentation">
+                                <div class="h-1.5 mt-1 overflow-hidden rounded-full bg-neutral-200" role="presentation">
                                     <div class="h-full rounded-full {{ $barTone }}" style="width: {{ max($percent, 0) }}%"></div>
                                 </div>
                             </div>
 
-                            <div>
+                            <div class="justify-self-end md:justify-self-start">
                                 <x-ui.status :label="$state['label']" :tone="$state['tone']" />
                             </div>
 
-                            <div class="flex items-center gap-2 md:justify-end">
+                            <div class="flex flex-wrap items-center col-span-2 gap-2 md:col-span-1 md:justify-end">
                                 @php
                                     $serials = $item->serialList();
                                     $properties = $item->propertyList();
@@ -218,7 +226,7 @@
                                     ];
                                 @endphp
                                 <button type="button"
-                                        class="grid w-10 h-10 border rounded-md place-items-center border-neutral-300 bg-white text-neutral-700 hover:border-primary-300 hover:text-primary-700"
+                                        class="row-btn"
                                         title="Details for {{ $item->equipment_name }}" aria-label="Details for {{ $item->equipment_name }}"
                                         data-equipment-details-open
                                         data-name="{{ $item->equipment_name }}"
@@ -262,7 +270,7 @@
                                 </template>
 
                                 <button type="button"
-                                        class="grid w-10 h-10 border rounded-md place-items-center border-neutral-300 bg-white text-neutral-700 hover:border-primary-300 hover:text-primary-700"
+                                        class="row-btn"
                                         title="Edit {{ $item->equipment_name }}" aria-label="Edit {{ $item->equipment_name }}"
                                         data-equipment-edit
                                         data-id="{{ $item->id }}"
@@ -291,7 +299,7 @@
                                 </button>
 
                                 <button type="button"
-                                        class="grid w-10 h-10 border rounded-md place-items-center border-neutral-300 bg-white text-neutral-700 hover:border-primary-300 hover:text-primary-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-300 disabled:hover:text-neutral-700"
+                                        class="row-btn"
                                         title="{{ $item->isRetired() ? $state['label'].' — nothing to replace' : 'Replace '.$item->equipment_name }}"
                                         aria-label="Replace {{ $item->equipment_name }}"
                                         @disabled($item->isRetired())
@@ -301,7 +309,7 @@
                                 </button>
 
                                 <button type="button"
-                                        class="grid w-10 h-10 border rounded-md place-items-center border-neutral-300 bg-white text-neutral-700 hover:border-primary-300 hover:text-primary-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-300 disabled:hover:text-neutral-700"
+                                        class="row-btn"
                                         title="{{ $item->isRetired() ? 'Retired — restore it before logging maintenance or a repair' : 'Log maintenance / repair for '.$item->equipment_name }}"
                                         aria-label="Log maintenance / repair for {{ $item->equipment_name }}"
                                         @disabled($item->isRetired())
@@ -312,7 +320,7 @@
                                 </button>
 
                                 <button type="button"
-                                        class="grid w-10 h-10 border rounded-md place-items-center border-neutral-300 bg-white text-neutral-600 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-300 disabled:hover:bg-white disabled:hover:text-neutral-600"
+                                        class="row-btn text-neutral-600 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700 disabled:hover:bg-white"
                                         title="{{ $item->isClosed() ? 'Closed at zero balance — add stock from Add equipment to reopen it' : ($item->isReplaced() ? 'Replaced — the new record carries on' : 'Remove '.$item->equipment_name) }}" aria-label="Remove {{ $item->equipment_name }}"
                                         @disabled($item->isClosed() || $item->isReplaced())
                                         data-remove-trigger data-dialog="remove-dialog"

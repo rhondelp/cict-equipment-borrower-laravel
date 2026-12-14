@@ -222,14 +222,14 @@
             More columns to the right — scroll the table sideways.
         </p>
         <div data-report-scroll class="overflow-auto max-h-[75vh]" tabindex="0" role="region" aria-label="{{ $meta['title'] }} table">
-            <table class="w-full min-w-[44rem] text-base text-left text-neutral-900 border-collapse" data-official-table="{{ $report }}">
+            <table class="report-table w-full min-w-[44rem] text-base text-left text-neutral-900 border-collapse" data-official-table="{{ $report }}">
                 <caption class="sr-only">{{ $meta['title'] }}</caption>
                 <thead>
                     <tr>
                         @foreach($columns as $column)
                             <th scope="col"
                                 @class([
-                                    'sticky top-0 z-10 px-3 py-3 text-sm font-semibold tracking-wide uppercase whitespace-nowrap bg-neutral-100 text-neutral-700 shadow-[inset_0_-1px_0_theme(colors.neutral.300)]',
+                                    'sticky top-0 z-10 text-sm font-semibold tracking-wide uppercase whitespace-nowrap bg-neutral-100 text-neutral-700 shadow-[inset_0_-1px_0_theme(colors.neutral.300)]',
                                     'text-right' => $column['num'] ?? false,
                                 ])>
                                 {{ $column['label'] }}
@@ -241,7 +241,7 @@
                     @foreach($rowsPage as $cells)
                         @if(isset($cells['section']))
                             <tr class="bg-primary-50" data-report-section>
-                                <th scope="rowgroup" colspan="{{ count($columns) }}" class="px-3 py-2.5 text-base font-semibold text-left text-primary-800">
+                                <th scope="rowgroup" colspan="{{ count($columns) }}" class="text-base font-semibold text-left text-primary-800">
                                     <i class="mr-1.5 text-sm fas fa-location-dot" aria-hidden="true"></i>{{ $cells['section'] }}
                                 </th>
                             </tr>
@@ -249,22 +249,22 @@
                         @endif
                         @if(isset($cells['subtotal']))
                             <tr class="bg-neutral-50" data-report-subtotal>
-                                <td colspan="{{ count($columns) }}" class="px-3 py-2.5 text-base font-semibold text-right text-neutral-800">{{ $cells['subtotal'] }}</td>
+                                <td colspan="{{ count($columns) }}" class="text-base font-semibold text-right text-neutral-800">{{ $cells['subtotal'] }}</td>
                             </tr>
                             @continue
                         @endif
                         <tr class="align-top hover:bg-neutral-50" data-report-row>
                             @foreach($cells as $i => $cell)
-                                <td @class(['px-3 py-3', 'text-right tabular-nums' => $columns[$i]['num'] ?? false])>
+                                <td @class(['text-right tabular-nums' => $columns[$i]['num'] ?? false])>
                                     @if(is_array($cell))
-                                        <span class="block">{{ $cell['text'] }}</span>
+                                        <span>{{ $cell['text'] }}</span>
                                         @if(! empty($cell['mark']))
-                                            <span class="inline-flex items-center gap-1.5 mt-1 text-sm font-bold tracking-wide uppercase text-danger-700" data-mark>
+                                            <span class="inline-flex items-center gap-1.5 ml-1 text-sm font-bold tracking-wide uppercase whitespace-nowrap text-danger-700" data-mark>
                                                 <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>{{ $cell['mark'] }}
                                             </span>
                                         @endif
                                     @else
-                                        {{ $cell }}
+                                        @if($columns[$i]['num'] ?? false){{ $cell }}@else<span class="block list-clip max-w-[20rem]" title="{{ $cell }}">{{ $cell }}</span>@endif
                                     @endif
                                 </td>
                             @endforeach
@@ -274,21 +274,6 @@
             </table>
         </div>
 
-        @if($rowsPage->hasPages())
-            <nav class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t sm:px-5 border-neutral-200" aria-label="Report pages">
-                <p class="text-base text-neutral-700">Page {{ $rowsPage->currentPage() }} of {{ $rowsPage->lastPage() }}</p>
-                <div class="flex items-center gap-2">
-                    @foreach([['Previous', $rowsPage->previousPageUrl(), 'prev'], ['Next', $rowsPage->nextPageUrl(), 'next']] as [$pagerLabel, $url, $rel])
-                        @if($url)
-                            <a href="{{ $url }}" rel="{{ $rel }}"
-                               class="inline-flex min-h-[44px] items-center rounded-md border border-neutral-300 bg-white px-3.5 py-2 text-base font-semibold text-neutral-700 hover:bg-neutral-50">{{ $pagerLabel }}</a>
-                        @else
-                            <span aria-disabled="true"
-                                  class="inline-flex min-h-[44px] items-center rounded-md border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-base font-semibold text-neutral-400">{{ $pagerLabel }}</span>
-                        @endif
-                    @endforeach
-                </div>
-            </nav>
-        @endif
+        <x-ui.pager :paginator="$rowsPage" label="Report pages" />
     @endif
 </x-ui.panel>

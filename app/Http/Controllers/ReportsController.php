@@ -19,7 +19,10 @@ use Illuminate\Validation\Rule;
 
 class ReportsController extends Controller
 {
-    public const PER_PAGE = 50;
+    // Rows per screen page: ?per_page= picks one of PER_PAGE_OPTIONS, anything else means PER_PAGE.
+    public const PER_PAGE = 25;
+
+    public const PER_PAGE_OPTIONS = [25, 50, 100];
 
     public const DEFAULT_DAYS = 30;
 
@@ -110,7 +113,7 @@ class ReportsController extends Controller
         $total = $counts->sum();
 
         $activities = $query->newestFirst()
-            ->paginate(self::PER_PAGE, ['*'], 'page', null, $total)
+            ->paginate(self::perPage($request), ['*'], 'page', null, $total)
             ->withQueryString();
 
         return response()->view('admin.reports', [
@@ -498,14 +501,22 @@ class ReportsController extends Controller
         return is_string($report) && isset(self::REPORTS[$report]) ? $report : 'activity';
     }
 
+    private static function perPage(Request $request): int
+    {
+        $asked = (int) $request->query('per_page');
+
+        return in_array($asked, self::PER_PAGE_OPTIONS, true) ? $asked : self::PER_PAGE;
+    }
+
     private function officialIndex(Request $request, string $report)
     {
         $data = $this->officialReport($request, $report);
 
         $rows = collect($data['rows']);
         $page = LengthAwarePaginator::resolveCurrentPage();
+        $perPage = self::perPage($request);
         $rowsPage = (new LengthAwarePaginator(
-            $rows->forPage($page, self::PER_PAGE)->values(), $rows->count(), self::PER_PAGE, $page, ['path' => $request->url()]
+            $rows->forPage($page, $perPage)->values(), $rows->count(), $perPage, $page, ['path' => $request->url()]
         ))->withQueryString();
 
         return response()->view('admin.reports', $data + [

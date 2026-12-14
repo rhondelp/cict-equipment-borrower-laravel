@@ -158,7 +158,7 @@ class ReportsByLocationTest extends TestCase
         $this->loan($tripod, 1);
 
         $html = $this->screen('most-borrowed', ['group' => '1']);
-        $this->assertMatchesRegularExpression('/Lab 1.*?<td[^>]*>\s*1\s*<\/td>\s*<td[^>]*>\s*Projector.*?Lab 2.*?<td[^>]*>\s*1\s*<\/td>\s*<td[^>]*>\s*Router.*?<td[^>]*>\s*2\s*<\/td>\s*<td[^>]*>\s*Tripod/s', $html);
+        $this->assertMatchesRegularExpression('/Lab 1.*?<td[^>]*>\s*1\s*<\/td>\s*<td[^>]*>\s*(<span[^>]*>)?Projector.*?Lab 2.*?<td[^>]*>\s*1\s*<\/td>\s*<td[^>]*>\s*(<span[^>]*>)?Router.*?<td[^>]*>\s*2\s*<\/td>\s*<td[^>]*>\s*(<span[^>]*>)?Tripod/s', $html);
         $this->assertSame([['1', 'Router', '2', '2 pc', 'Lab 2'], ['2', 'Projector', '1', '1 pc', 'Lab 1'], ['2', 'Tripod', '1', '1 pc', 'Lab 2']],
             array_slice($this->csv('most-borrowed'), 1), 'Ungrouped ranks across all labs');
     }

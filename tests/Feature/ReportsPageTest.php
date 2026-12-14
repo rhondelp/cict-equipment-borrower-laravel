@@ -185,21 +185,29 @@ class ReportsPageTest extends TestCase
      | Results
      ------------------------------------------------------------------ */
 
-    public function test_results_paginate_50_at_a_time_and_keep_the_query_string(): void
+    public function test_results_paginate_25_at_a_time_and_keep_the_query_string(): void
     {
         foreach (range(1, 55) as $i) {
             $this->entry('2026-10-06 08:00:00', 'login', ['details' => 'Signed in.']);
         }
         $this->entry('2026-10-06 09:00:00', 'logout');
 
-        $first = $this->report(['type' => 'login', 'q' => 'Signed'])->assertOk();
+        // 25 by default (Prompt 41); ?per_page= picks 50 or 100, anything else falls back to 25.
+        $this->assertCount(25, $this->report(['type' => 'login'])->viewData('activities')->getCollection());
+        $this->assertCount(25, $this->report(['type' => 'login', 'per_page' => '7'])->viewData('activities')->getCollection());
+        $this->assertCount(55, $this->report(['type' => 'login', 'per_page' => '100'])->viewData('activities')->getCollection());
+
+        $first = $this->report(['type' => 'login', 'q' => 'Signed', 'per_page' => '50'])->assertOk();
         $this->assertCount(50, $first->viewData('activities')->getCollection());
         $first->assertSeeInOrder(['Showing', '1–50', 'of', '55', 'activities'], false);
+        $first->assertSee('name="per_page"', false);
+        $first->assertSee('<option value="50" selected>50</option>', false);
 
         $next = $first->viewData('activities')->nextPageUrl();
         $this->assertStringContainsString('type=login', $next);
         $this->assertStringContainsString('q=Signed', $next);
         $this->assertStringContainsString('page=2', $next);
+        $this->assertStringContainsString('per_page=50', $next);
         $first->assertSee(e($next), false);
 
         $this->assertCount(5, $this->actingAs($this->admin)->get($next)->assertOk()->viewData('activities')->getCollection());
@@ -252,13 +260,13 @@ class ReportsPageTest extends TestCase
         $this->assertMatchesRegularExpression('/<th scope="col"\s+class="sticky top-0/', $html);
         $this->assertMatchesRegularExpression('/<table class="[^"]*text-base/', $html);
 
-        // Date over time, stacked to keep the column narrow.
-        $this->assertMatchesRegularExpression('/>Oct 6, 2026<\/span>\s*<span[^>]*>2:35 PM</', $html);
+        // Date and time on one line since Prompt 41 (compact rows).
+        $this->assertMatchesRegularExpression('/>Oct 6, 2026\s*<span[^>]*>2:35 PM</', $html);
         $this->assertStringContainsString('Checked in', $html);
         $this->assertMatchesRegularExpression('/bg-primary-100[^"]*"[^>]*>\s*Borrows\s*</', $html);   // group badge
         $this->assertStringContainsString('Quincy Jane Oliver', $html);
         $this->assertStringContainsString('System', $html);                                        // the sweep
-        $this->assertMatchesRegularExpression('/Borrowed <span aria-label="to">→<\/span><\/span>\s*<span class="block font-semibold whitespace-nowrap">Returned/', $html);
+        $this->assertMatchesRegularExpression('/Borrowed <span aria-label="to">→<\/span><\/span>\s*<span class="font-semibold">Returned/', $html);
     }
 
     /* ------------------------------------------------------------------

@@ -223,7 +223,7 @@
                     </label>
                 </div>
 
-                <div class="hidden gap-4 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-600 bg-neutral-50 border-b border-neutral-200 lg:grid lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1fr)_6rem]">
+                <div class="hidden list-head lg:grid lg:gap-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.8fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_8.5rem]">
                     <div>Person</div>
                     <div>Contact</div>
                     <div>Holding now</div>
@@ -260,63 +260,54 @@
                              data-sort-name="{{ $user->name }}"
                              data-sort-out="{{ $out }}"
                              data-sort-overdue="{{ $overdue }}"
-                             class="grid gap-3 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1fr)_6rem] lg:items-center lg:gap-4 hover:bg-neutral-50">
+                             class="grid list-row grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.8fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_8.5rem] lg:items-center lg:gap-4">
 
-                            <div class="flex items-center min-w-0 gap-3">
+                            <div class="flex items-center min-w-0 col-span-2 gap-3 lg:col-span-1">
                                 <span class="grid text-sm font-semibold border rounded-full w-9 h-9 shrink-0 place-items-center
                                              {{ $user->user_type === 'Admin' ? 'border-primary-200 bg-primary-50 text-primary-700' : 'border-neutral-200 bg-neutral-100 text-neutral-700' }}"
                                       aria-hidden="true">{{ $initials }}</span>
                                 <div class="min-w-0">
-                                    <p class="text-base font-semibold truncate text-neutral-900">{{ $user->name }}</p>
-                                    <p class="text-sm text-neutral-600" data-user-role>
-                                        {{ $user->user_type }}
+                                    <p class="list-title" title="{{ $user->name }}">{{ $user->name }}</p>
+                                    <p class="list-meta" data-user-role>
+                                        <span>{{ $user->user_type }}</span>
+                                        @if($user->user_type === 'Student' && $user->courseAndYear())
+                                            <span class="list-clip" data-course-year>{{ $user->courseAndYear() }}</span>
+                                        @endif
                                         @if($user->roleIsOverridden())
-                                            <span class="font-semibold text-warning-700" title="{{ $user->roleOverrideLine() }}">· set by hand</span>
+                                            <span class="font-semibold cursor-help text-warning-700" title="{{ $user->roleOverrideLine() }}" data-role-override>set by hand</span>
                                         @endif
                                         @if($user->hasPendingInstructorRequest())
-                                            <span class="font-semibold text-primary-700" data-instructor-requested>· asked for Instructor</span>
+                                            <span class="font-semibold text-primary-700" data-instructor-requested>asked for Instructor</span>
                                         @endif
                                         @if($user->isSuspended())
-                                            <span class="font-semibold text-warning-700">· suspended</span>
+                                            <span class="font-semibold text-warning-700">suspended</span>
                                         @endif
                                         @if($user->isDeactivated())
-                                            <span class="font-semibold text-danger-700">· deactivated</span>
+                                            <span class="font-semibold text-danger-700">deactivated</span>
                                         @endif
                                     </p>
-                                    @if($user->roleIsOverridden())
-                                        <p class="text-sm text-neutral-500 text-pretty" data-role-override>{{ $user->roleOverrideLine() }}</p>
-                                    @endif
                                 </div>
                             </div>
 
-                            <div class="min-w-0">
-                                <p class="text-sm truncate text-neutral-700">{{ $user->email }}</p>
-                                <p class="text-sm text-neutral-600">{{ $user->contact_number ?: 'No contact number' }}</p>
-                                @if($user->user_type === 'Student' && $user->courseAndYear())
-                                    <p class="text-sm text-neutral-600" data-course-year>{{ $user->courseAndYear() }}</p>
-                                @endif
+                            <div class="min-w-0 col-span-2 text-sm lg:col-span-1">
+                                <p class="list-clip text-neutral-700" title="{{ $user->email }}">{{ $user->email }}</p>
+                                <p class="text-neutral-600">{{ $user->contact_number ?: 'No contact number' }}</p>
                             </div>
 
-                            <div class="min-w-0" data-user-standing>
+                            <p class="list-meta tabular-nums" data-user-standing>
                                 @if($overdue > 0)
-                                    <p class="text-sm font-semibold text-danger-700 tabular-nums">
-                                        {{ $out }} {{ str('unit')->plural($out) }} out · {{ $overdue }} overdue
-                                    </p>
+                                    <span class="font-semibold text-danger-700">{{ $out }} {{ str('unit')->plural($out) }} out · {{ $overdue }} overdue</span>
                                 @elseif($out > 0)
-                                    <p class="text-sm text-neutral-800 tabular-nums">{{ $out }} {{ str('unit')->plural($out) }} out</p>
+                                    <span class="text-neutral-800">{{ $out }} {{ str('unit')->plural($out) }} out</span>
                                 @else
-                                    <p class="text-sm text-neutral-500">Nothing borrowed</p>
+                                    <span class="text-neutral-500">Nothing borrowed</span>
                                 @endif
                                 @if($pending > 0)
-                                    <p class="text-sm text-neutral-600 tabular-nums">
-                                        <a href="{{ route('admin.request') }}" class="underline underline-offset-2 hover:text-primary-700">
-                                            {{ $pending }} pending {{ str('request')->plural($pending) }}
-                                        </a>
-                                    </p>
+                                    <a href="{{ route('admin.request') }}" class="underline underline-offset-2 hover:text-primary-700">{{ $pending }} pending {{ str('request')->plural($pending) }}</a>
                                 @endif
-                            </div>
+                            </p>
 
-                            <div class="min-w-0">
+                            <div class="min-w-0 text-right lg:text-left">
                                 @if($schedCount === 0)
                                     <p class="text-sm text-neutral-500">No schedule set</p>
                                 @else
@@ -328,9 +319,9 @@
                                 @endif
                             </div>
 
-                            <div class="flex items-center gap-2 lg:justify-end">
+                            <div class="flex items-center col-span-2 gap-2 lg:col-span-1 lg:justify-end">
                                 <button type="button"
-                                        class="grid w-10 h-10 bg-white border rounded-md place-items-center border-neutral-300 text-neutral-700 hover:border-primary-300 hover:text-primary-700"
+                                        class="row-btn"
                                         title="Edit {{ $user->name }}" aria-label="Edit {{ $user->name }}"
                                         data-user-edit
                                         data-id="{{ $user->id }}" data-name="{{ $user->name }}" data-email="{{ $user->email }}"
@@ -344,14 +335,14 @@
                                         <form method="POST" action="{{ route('admin.users.lift', $user->id) }}">
                                             @csrf
                                             <button type="submit"
-                                                    class="grid w-10 h-10 bg-white border rounded-md place-items-center border-neutral-300 text-neutral-600 hover:border-primary-300 hover:text-primary-700"
+                                                    class="row-btn text-neutral-600"
                                                     title="Let {{ $user->name }} borrow again" aria-label="Lift the suspension on {{ $user->name }}">
                                                 <i class="text-base fas fa-unlock" aria-hidden="true"></i>
                                             </button>
                                         </form>
                                     @else
                                         <button type="button"
-                                                class="grid w-10 h-10 bg-white border rounded-md place-items-center border-neutral-300 text-neutral-600 hover:border-warning-300 hover:bg-warning-50 hover:text-warning-700"
+                                                class="row-btn text-neutral-600 hover:border-warning-300 hover:bg-warning-50 hover:text-warning-700"
                                                 title="Suspend borrowing for {{ $user->name }}" aria-label="Suspend borrowing for {{ $user->name }}"
                                                 data-suspend-trigger
                                                 data-id="{{ $user->id }}"
@@ -363,7 +354,7 @@
 
                                 @unless($isSelf)
                                     <button type="button"
-                                            class="grid w-10 h-10 bg-white border rounded-md place-items-center border-neutral-300 text-neutral-600 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700"
+                                            class="row-btn text-neutral-600 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700"
                                             title="Remove {{ $user->name }}" aria-label="Remove {{ $user->name }}"
                                             data-remove-trigger data-dialog="remove-dialog"
                                             data-title="{{ $user->isDeactivated() ? 'Restore '.$user->name.'?' : 'Remove '.$user->name.'?' }}"

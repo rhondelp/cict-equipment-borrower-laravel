@@ -105,7 +105,7 @@
                     </label>
                 </div>
 
-                <div class="hidden gap-4 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-neutral-600 bg-neutral-50 border-b border-neutral-200 md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_8rem_10rem]">
+                <div class="hidden list-head md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_8rem_11rem] md:gap-4">
                     <div>Borrow</div>
                     <div>Dates</div>
                     <div>Status</div>
@@ -143,16 +143,13 @@
                                  data-sort-due="{{ $lead->dueAt()?->timestamp ?? 0 }}"
                                  data-sort-borrowed="{{ $lead->borrow_date?->timestamp ?? 0 }}"
                                  data-sort-person="{{ $lead->user->name ?? 'zzz' }}">
-                                <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b sm:px-5 bg-primary-50/50 border-neutral-200">
-                                    <div class="min-w-0">
-                                        <p class="text-base font-semibold text-neutral-900">
-                                            {{ $lead->user->name ?? 'Deleted user' }} · {{ $group->count() }} items
-                                        </p>
-                                        <p class="text-sm text-neutral-600">
-                                            {{ $lead->dateRangeLabel() }} · <span class="font-mono text-xs">{{ $groupKey }}</span>
-                                            @if($openRows->isNotEmpty()) · {{ $openRows->count() }} still out @endif
-                                        </p>
-                                    </div>
+                                <div class="flex flex-wrap items-center justify-between border-b list-row bg-primary-50/50 border-neutral-200 hover:bg-primary-50">
+                                    <p class="min-w-0 list-meta">
+                                        <span class="text-base font-semibold text-neutral-900">{{ $lead->user->name ?? 'Deleted user' }} · {{ $group->count() }} items</span>
+                                        <span class="whitespace-nowrap">{{ $lead->dateRangeLabel() }}</span>
+                                        <span class="font-mono">{{ $groupKey }}</span>
+                                        @if($openRows->isNotEmpty())<span>{{ $openRows->count() }} still out</span>@endif
+                                    </p>
                                     @if($openRows->isNotEmpty())
                                         <button type="button" data-return-all
                                                 data-batch="{{ $groupKey }}"
@@ -163,7 +160,7 @@
                                                     'expected' => $tx->releasedList() ? 'Expected back: '.implode(', ', $tx->releasedList()) : null,
                                                     'late' => $tx->isOverdue() ? $tx->timingLabel() : null,
                                                 ])->values()) }}"
-                                                class="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-success-200 bg-success-50 px-4 py-2 text-sm font-semibold text-success-700 hover:bg-success-100">
+                                                class="row-action border-success-200 bg-success-50 text-success-700 hover:bg-success-100">
                                             <i class="text-sm fas fa-check-double" aria-hidden="true"></i> Return all
                                         </button>
                                     @endif

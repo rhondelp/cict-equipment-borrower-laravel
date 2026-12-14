@@ -181,9 +181,9 @@
                         $previousDate = $dateKey;
                     @endphp
                     <article class="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-3 sm:gap-4" data-agenda-row>
-                        <div class="flex flex-col items-center {{ $showDate ? 'pt-4' : '' }}" data-agenda-rail>
+                        <div class="flex flex-col items-center {{ $showDate ? 'pt-2' : '' }}" data-agenda-rail>
                             @if($showDate)
-                                <span class="text-xs font-semibold tracking-wider uppercase text-neutral-500">
+                                <span class="text-[14px] font-semibold tracking-wide uppercase text-neutral-500">
                                     {{ $item['date']?->format('M') ?? '—' }}
                                 </span>
                                 <span class="text-xl font-semibold leading-tight tabular-nums {{ $tone['date'] }}">
@@ -193,35 +193,36 @@
                             <span class="flex-1 w-0.5 {{ $showDate ? 'mt-2' : '' }} rounded bg-neutral-200" aria-hidden="true" data-agenda-line></span>
                         </div>
 
-                        <div class="pb-3">
-                            <div class="flex flex-wrap items-start justify-between gap-4 p-4 bg-white border rounded-xl {{ $tone['border'] }}">
+                        <div class="pb-2">
+                            <div class="flex flex-wrap items-center justify-between list-row bg-white border rounded-xl sm:px-4 hover:bg-white {{ $tone['border'] }}">
                                 <div class="min-w-0 flex-1 basis-56">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <span class="rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wider {{ $tone['chip'] }}">
-                                            {{ $item['tag'] }}
-                                        </span>
-                                        <span class="text-sm text-neutral-600">{{ $item['when'] }}</span>
+                                    <div class="flex items-center min-w-0 gap-2">
+                                        <span class="shrink-0 rounded px-2 py-0.5 text-sm font-semibold {{ $tone['chip'] }}">{{ $item['tag'] }}</span>
+                                        <h3 class="list-title" title="{{ $item['title'] }}">{{ $item['title'] }}</h3>
                                     </div>
-                                    <h3 class="mt-1.5 text-base font-semibold text-neutral-900 text-pretty">{{ $item['title'] }}</h3>
-                                    @if(! empty($item['items']))
-                                        <ul class="mt-1 text-[13px] leading-relaxed text-neutral-500" data-booking-items>
-                                            @foreach($item['items'] as $line)
-                                                <li>{{ $line['name'] }} ×{{ $line['quantity'] }}</li>
-                                            @endforeach
-                                        </ul>
-                                    @endif
-                                    <p class="mt-1 text-sm leading-relaxed text-neutral-600 text-pretty">{{ $item['detail'] }}</p>
+                                    <div class="list-meta">
+                                        <span class="whitespace-nowrap">{{ $item['when'] }}</span>
+                                        @if(! empty($item['items']))
+                                            <ul class="list-clip" data-booking-items
+                                                title="{{ collect($item['items'])->map(fn ($line) => $line['name'].' ×'.$line['quantity'])->join(', ') }}">
+                                                @foreach($item['items'] as $line)
+                                                    <li class="inline">{{ $line['name'] }} ×{{ $line['quantity'] }}@if(! $loop->last),@endif</li>
+                                                @endforeach
+                                            </ul>
+                                        @endif
+                                        <span class="list-clip" title="{{ $item['detail'] }}">{{ $item['detail'] }}</span>
+                                    </div>
                                 </div>
 
                                 <div class="max-w-full shrink-0">
                                     @if($item['kind'] === 'pending' && ! empty($item['batch']))
                                         <div class="space-y-2" data-request-batch="{{ $item['batch'] }}">
-                                            <ul class="space-y-1.5">
+                                            <ul class="space-y-1">
                                                 @foreach($item['lines'] as $line)
                                                     <li class="flex flex-wrap items-center justify-end text-sm gap-x-2 gap-y-1" data-request-line>
                                                         <span class="w-full text-right sm:w-auto sm:mr-1 text-neutral-800">{{ $line->equipment->equipment_name ?? 'Equipment' }} ×{{ $line->quantity }}</span>
                                                         <button type="button"
-                                                                class="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
+                                                                class="row-action px-2.5"
                                                                 data-request-edit
                                                                 data-id="{{ $line->id }}"
                                                                 data-equipment="{{ $line->equipment?->equipment_name }}"
@@ -233,7 +234,7 @@
                                                             <i class="text-xs fas fa-pen" aria-hidden="true"></i> Edit
                                                         </button>
                                                         <button type="button"
-                                                                class="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm font-semibold text-neutral-700 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700"
+                                                                class="row-action px-2.5 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700"
                                                                 data-request-withdraw
                                                                 data-id="{{ $line->id }}"
                                                                 data-label="{{ ($line->equipment->equipment_name ?? 'This item').' ×'.$line->quantity }}"
@@ -312,10 +313,10 @@
 
                         <div id="history-panel" hidden class="mt-3 overflow-hidden bg-white border divide-y rounded-xl border-neutral-200 divide-neutral-200">
                             @foreach($history as $entry)
-                                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
+                                <div class="flex flex-wrap items-center list-row">
                                     <span class="w-1.5 h-1.5 rounded-full shrink-0 {{ ['danger' => 'bg-danger-600', 'neutral' => 'bg-neutral-400'][$entry['tone']] ?? 'bg-success-600' }}" aria-hidden="true"></span>
-                                    <span class="text-sm font-medium truncate text-neutral-900">{{ $entry['title'] }}</span>
-                                    <span class="flex-1 min-w-0 text-sm text-neutral-600 text-pretty">{{ $entry['note'] }}</span>
+                                    <span class="text-base font-medium truncate text-neutral-900" title="{{ $entry['title'] }}">{{ $entry['title'] }}</span>
+                                    <span class="flex-1 min-w-0 text-sm list-clip basis-40 text-neutral-600" title="{{ $entry['note'] }}">{{ $entry['note'] }}</span>
                                     <span class="text-sm shrink-0 text-neutral-500 tabular-nums">{{ $entry['when']?->format('M j') ?? '' }}</span>
                                     @if($entry['receipt'])
                                         <a href="{{ $entry['receipt'] }}" target="_blank" rel="noopener"
@@ -349,10 +350,10 @@
                         @endphp
                         <button type="button" @disabled($none) @if($loop->index >= $shelfLimit) hidden data-shelf-extra @endif
                                 data-request-equipment="{{ $item->id }}"
-                                class="flex w-full items-center gap-3 border-b border-neutral-100 px-4 py-2.5 text-left transition {{ $shelf->count() > $shelfLimit ? '' : 'last:border-b-0' }} disabled:cursor-not-allowed enabled:hover:bg-neutral-50">
+                                class="flex w-full items-center gap-3 border-b border-neutral-100 px-4 py-2 text-left transition {{ $shelf->count() > $shelfLimit ? '' : 'last:border-b-0' }} disabled:cursor-not-allowed enabled:hover:bg-neutral-50">
                             <span class="flex-1 min-w-0">
-                                <span class="block text-sm font-medium truncate {{ $none ? 'text-neutral-500' : 'text-neutral-900' }}">{{ $item->equipment_name }}</span>
-                                <span class="block text-xs truncate">
+                                <span class="block text-base font-medium truncate {{ $none ? 'text-neutral-500' : 'text-neutral-900' }}" title="{{ $item->equipment_name }}">{{ $item->equipment_name }}</span>
+                                <span class="block text-sm truncate">
                                     <span class="{{ $none ? 'text-danger-700' : 'text-neutral-600' }}">{{ $none ? 'None left' : $item->available_quantity.' of '.$item->quantity.' free' }}</span>
                                     @if($item->category)
                                         <span class="text-neutral-500" data-shelf-category>· {{ $item->category }}</span>

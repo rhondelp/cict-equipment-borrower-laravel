@@ -26,7 +26,7 @@
             <x-admin.location-filter :locations="$locations" :selected="$locationFilter" />
         </div>
 
-        <section aria-labelledby="pending-heading" class="space-y-3">
+        <section aria-labelledby="pending-heading" class="space-y-2">
             <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h2 id="pending-heading" class="text-lg font-semibold text-neutral-900">Waiting on you</h2>
                 <p class="text-sm text-neutral-600">
@@ -61,23 +61,40 @@
                     $label = ($equipment->equipment_name ?? 'Deleted equipment').($request->quantity > 1 ? ' ×'.$request->quantity : '');
                 @endphp
 
-                <article class="bg-white border rounded-xl border-neutral-200 border-l-[3px] {{ $fillable ? 'border-l-primary-500' : 'border-l-danger-500' }}">
-                    <div class="flex flex-wrap items-start justify-between gap-4 px-5 pt-4">
-                        <div class="min-w-0">
-                            <h3 class="text-base font-semibold text-neutral-900">{{ $label }} <x-admin.location-tag :location="$request->location" class="ml-1" /> <x-admin.replacement-links :item="$equipment" class="ml-1" /></h3>
-                            @if($equipment?->brandModel())
-                                <p class="text-sm font-medium text-neutral-700" data-brand-model>{{ $equipment->brandModel() }}</p>
-                            @endif
-                            <p class="mt-0.5 text-sm text-neutral-600">
-                                {{ $request->user->name ?? 'Deleted user' }}
-                                @if($request->user) · {{ $request->user->user_type }} @endif
-                                · asked {{ $waited === 0 ? 'today' : $waited.' '.str('day')->plural($waited).' ago' }}
+                <article class="list-row flex flex-wrap items-start justify-between bg-white border rounded-xl border-neutral-200 border-l-[3px] hover:bg-white {{ $fillable ? 'border-l-primary-500' : 'border-l-danger-500' }}">
+                    <div class="flex-1 min-w-0 basis-80">
+                        <div class="flex flex-wrap items-center min-w-0 gap-x-1.5">
+                            <h3 class="list-title" title="{{ $label }}">{{ $label }}</h3>
+                            <x-admin.location-tag :location="$request->location" class="shrink-0" />
+                            <x-admin.replacement-links :item="$equipment" class="shrink-0" />
+                            <p class="min-w-0 list-meta flex-nowrap before:content-['·'] before:mx-1.5 before:text-neutral-400">
+                                <span class="list-clip" title="{{ $request->user->name ?? 'Deleted user' }}">{{ $request->user->name ?? 'Deleted user' }}</span>
+                                @if($request->user)<span class="whitespace-nowrap">{{ $request->user->user_type }}</span>@endif
+                                <span class="whitespace-nowrap">asked {{ $waited === 0 ? 'today' : $waited.' '.str('day')->plural($waited).' ago' }}</span>
                             </p>
-                            <p class="flex flex-wrap items-center mt-1 text-sm gap-x-2 gap-y-1" data-borrower-standing>
+                        </div>
+
+                        <div class="list-meta md:flex-wrap">
+                            <span data-approval-effect
+                                  class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-semibold tabular-nums {{ $fillable ? 'bg-success-50 text-success-700' : 'bg-danger-50 text-danger-700' }}">
+                                <span class="w-1.5 h-1.5 rounded-full {{ $fillable ? 'bg-success-600' : 'bg-danger-600' }}" aria-hidden="true"></span>
+                                @if($retired)
+                                    {{ $equipment->equipment_name }} is retired
+                                @elseif($fillable)
+                                    Approving leaves {{ $context['leaves'] ?? 0 }} of {{ $total }} on the shelf
+                                @else
+                                    Only {{ $available }} of {{ $total }} available
+                                @endif
+                            </span>
+                            @if($equipment?->brandModel())
+                                <span class="font-medium list-clip text-neutral-700" title="{{ $equipment->brandModel() }}" data-brand-model>{{ $equipment->brandModel() }}</span>
+                            @endif
+                            <span class="whitespace-nowrap">requested {{ $request->requested_date?->format('M j') ?? '—' }}</span>
+                            <span class="flex flex-wrap items-center gap-x-2" data-borrower-standing>
                                 @if($unitsOut > 0)
                                     <span class="text-neutral-700 tabular-nums">Holding {{ $unitsOut }} {{ str('unit')->plural($unitsOut) }}</span>
                                 @else
-                                    <span class="text-neutral-600">Nothing out right now</span>
+                                    <span>Nothing out right now</span>
                                 @endif
                                 @if($overdueLoans > 0)
                                     <span class="inline-flex items-center gap-1.5 rounded-md bg-danger-50 px-2 py-0.5 font-semibold text-danger-700">
@@ -85,74 +102,59 @@
                                         {{ $overdueLoans }} overdue
                                     </span>
                                 @endif
-                            </p>
+                            </span>
                         </div>
 
-                        <div class="flex items-center gap-2 shrink-0">
-                            <button type="button"
-                                    class="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700"
-                                    data-decline-trigger
-                                    data-id="{{ $request->id }}"
-                                    data-summary="{{ $label.' · '.($request->user->name ?? 'Deleted user') }}">
-                                <i class="text-sm fas fa-times" aria-hidden="true"></i> Decline
+                        @if(! empty($conflicts))
+                            <ul class="space-y-0.5" data-request-conflicts>
+                                @foreach($conflicts as $conflict)
+                                    <li class="flex items-start gap-2 text-sm text-warning-800 text-pretty"
+                                        data-conflict="{{ $conflict['key'] }}">
+                                        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-[12px] text-warning-600" aria-hidden="true"></i>
+                                        <span>{{ $conflict['text'] }}</span>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+
+                        <x-ui.clamp label="Purpose:">{{ $request->remarks ?: 'No reason given for the request.' }}</x-ui.clamp>
+
+                        @if($equipment)
+                            <details class="group">
+                                <summary class="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 text-sm font-semibold text-primary-700 hover:text-primary-800">
+                                    <i class="text-xs transition fas fa-chevron-right group-open:rotate-90" aria-hidden="true"></i>
+                                    Item facts and units to release
+                                </summary>
+                                <div class="pt-1 pb-2 space-y-3">
+                                    @include('admin.request._line_details', ['line' => $request, 'context' => $context])
+                                    <x-admin.released-units-field :item="$equipment" name="released_units" id="released-{{ $request->id }}"
+                                                                  form="approve-{{ $request->id }}" :quantity="$request->quantity" :line-id="$request->id" />
+                                </div>
+                            </details>
+                        @endif
+                    </div>
+
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button"
+                                class="row-action hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700"
+                                data-decline-trigger
+                                data-id="{{ $request->id }}"
+                                data-summary="{{ $label.' · '.($request->user->name ?? 'Deleted user') }}">
+                            <i class="text-sm fas fa-times" aria-hidden="true"></i> Decline
+                        </button>
+
+                        <form method="POST" action="{{ route('admin.request.approve') }}" class="js-approve-form" id="approve-{{ $request->id }}"
+                              data-confirm-lines="{{ json_encode([['id' => $request->id, 'text' => $request->approvalLine()]]) }}">
+                            @csrf
+                            <input type="hidden" name="id" value="{{ $request->id }}">
+                            <button type="submit" @disabled(! $fillable)
+                                    title="{{ $fillable ? 'Approve and hand over' : ($retired ? 'This item has been retired' : 'Not enough stock to fill this request') }}"
+                                    class="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:bg-neutral-300 disabled:hover:bg-neutral-300">
+                                <i class="text-sm fas fa-check" aria-hidden="true"></i>
+                                {{ $fillable ? 'Approve' : ($retired ? 'Retired' : "Can't fill") }}
                             </button>
-
-                            <form method="POST" action="{{ route('admin.request.approve') }}" class="js-approve-form" id="approve-{{ $request->id }}"
-                                  data-confirm-lines="{{ json_encode([['id' => $request->id, 'text' => $request->approvalLine()]]) }}">
-                                @csrf
-                                <input type="hidden" name="id" value="{{ $request->id }}">
-                                <button type="submit" @disabled(! $fillable)
-                                        title="{{ $fillable ? 'Approve and hand over' : ($retired ? 'This item has been retired' : 'Not enough stock to fill this request') }}"
-                                        class="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:cursor-not-allowed disabled:bg-neutral-300 disabled:hover:bg-neutral-300">
-                                    <i class="text-sm fas fa-check" aria-hidden="true"></i>
-                                    {{ $fillable ? 'Approve' : ($retired ? 'Retired' : "Can't fill") }}
-                                </button>
-                            </form>
-                        </div>
+                        </form>
                     </div>
-
-                    <div class="flex flex-wrap items-center gap-3 px-5 pt-3 text-sm">
-                        <span data-approval-effect
-                              class="inline-flex items-center gap-2 rounded-lg px-2.5 py-1 font-semibold tabular-nums
-                                     {{ $fillable ? 'bg-success-50 text-success-700' : 'bg-danger-50 text-danger-700' }}">
-                            <span class="w-1.5 h-1.5 rounded-full {{ $fillable ? 'bg-success-600' : 'bg-danger-600' }}" aria-hidden="true"></span>
-                            @if($retired)
-                                {{ $equipment->equipment_name }} is retired
-                            @elseif($fillable)
-                                Approving leaves {{ $context['leaves'] ?? 0 }} of {{ $total }} on the shelf
-                            @else
-                                Only {{ $available }} of {{ $total }} available
-                            @endif
-                        </span>
-                        <span class="text-neutral-600">
-                            Needs {{ $request->quantity }} {{ str('unit')->plural($request->quantity) }} ·
-                            requested {{ $request->requested_date?->format('M j') ?? '—' }}
-                        </span>
-                    </div>
-
-                    @if($equipment)
-                        <div class="px-5 pt-3 space-y-3">
-                            @include('admin.request._line_details', ['line' => $request, 'context' => $context])
-                            <x-admin.released-units-field :item="$equipment" name="released_units" id="released-{{ $request->id }}"
-                                                          form="approve-{{ $request->id }}" :quantity="$request->quantity" :line-id="$request->id" />
-                        </div>
-                    @endif
-
-                    @if(! empty($conflicts))
-                        <ul class="px-5 pt-3 space-y-1.5" data-request-conflicts>
-                            @foreach($conflicts as $conflict)
-                                <li class="flex items-start gap-2 text-sm text-warning-800 text-pretty"
-                                    data-conflict="{{ $conflict['key'] }}">
-                                    <i class="fa-solid fa-triangle-exclamation mt-0.5 text-[12px] text-warning-600" aria-hidden="true"></i>
-                                    <span>{{ $conflict['text'] }}</span>
-                                </li>
-                            @endforeach
-                        </ul>
-                    @endif
-
-                    <p class="px-5 py-3 mt-3 text-base border-t text-neutral-800 border-neutral-100 text-pretty">
-                        <span class="font-medium text-neutral-600">Purpose:</span> {{ $request->remarks ?: 'No reason given for the request.' }}
-                    </p>
                 </article>
                 @endif
             @empty
@@ -165,7 +167,7 @@
 
         <section aria-labelledby="decided-heading">
             <x-ui.panel data-list data-active-chip="all">
-                <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b sm:px-5 border-neutral-200">
+                <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-2 border-b sm:px-5 border-neutral-200">
                     <div class="flex flex-wrap items-center gap-2">
                         <h2 id="decided-heading" class="mr-1 text-lg font-semibold text-neutral-900">Decided</h2>
                         @foreach(['all' => 'All '.$decided->count(), 'approved' => 'Approved '.$approvedCount, 'declined' => 'Declined '.$declinedCount] as $value => $label)
@@ -200,20 +202,21 @@
                             @endphp
                             <div data-list-row data-chip="all {{ strtolower($request->status) }}"
                                  data-search="{{ strtolower($label.' '.($request->user->name ?? '').' '.$request->decision_reason) }}"
-                                 class="grid gap-2 px-4 py-3 sm:px-5 md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_7rem] md:items-center md:gap-4">
+                                 class="grid list-row grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1.6fr)_minmax(0,2.4fr)_7rem] md:items-center md:gap-4">
                                 <div class="min-w-0">
-                                    <p class="text-base font-semibold truncate text-neutral-900">{{ $label }} <x-admin.location-tag :location="$request->location" class="ml-1" /></p>
-                                    <p class="text-sm truncate text-neutral-600">{{ $request->user->name ?? 'Deleted user' }}</p>
-                                </div>
-                                <div class="min-w-0">
-                                    <p class="text-sm truncate text-neutral-700">{{ $request->decisionLine() }}</p>
-                                    <p class="text-sm text-pretty {{ $approved ? 'text-neutral-600' : 'text-neutral-700' }}">
-                                        {{ $approved
-                                            ? 'Released for temporary use'
-                                            : ($request->decision_reason ?: 'No reason recorded — decided before reasons were required') }}
+                                    <p class="list-title" title="{{ $label }}">{{ $label }}</p>
+                                    <p class="list-meta">
+                                        <span class="list-clip" title="{{ $request->user->name ?? 'Deleted user' }}">{{ $request->user->name ?? 'Deleted user' }}</span>
+                                        @if($request->location)<span class="list-clip"><x-admin.location-tag :location="$request->location" /></span>@endif
                                     </p>
                                 </div>
-                                <div class="md:text-right">
+                                <p class="col-start-1 row-start-2 min-w-0 md:col-start-auto md:row-start-auto list-meta">
+                                    <span class="list-clip text-neutral-700" title="{{ $request->decisionLine() }}">{{ $request->decisionLine() }}</span>
+                                    <span class="list-clip {{ $approved ? '' : 'text-neutral-700' }}" title="{{ $approved ? 'Released for temporary use' : ($request->decision_reason ?: 'No reason recorded — decided before reasons were required') }}">{{ $approved
+                                            ? 'Released for temporary use'
+                                            : ($request->decision_reason ?: 'No reason recorded — decided before reasons were required') }}</span>
+                                </p>
+                                <div class="row-span-2 self-center text-right md:row-span-1">
                                     <x-ui.status :label="$request->status" :tone="$approved ? 'success' : 'danger'" />
                                 </div>
                             </div>

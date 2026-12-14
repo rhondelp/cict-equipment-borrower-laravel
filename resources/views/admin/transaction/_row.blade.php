@@ -31,55 +31,55 @@
      @endunless
      class="scroll-mt-24 {{ $tx->isOverdue() ? 'bg-danger-50/40' : '' }}">
 
-    <div class="grid gap-3 px-4 py-3 sm:px-5 md:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_8rem_10rem] md:items-center md:gap-4">
-        <div class="flex items-center min-w-0 gap-2">
+    <div class="grid list-row grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_8rem_11rem] md:items-center md:gap-4">
+        <div class="flex items-center min-w-0 col-span-2 gap-2 md:col-span-1">
             <button type="button" data-loan-toggle="loan-details-{{ $tx->id }}"
                     aria-expanded="false" aria-controls="loan-details-{{ $tx->id }}"
-                    class="grid w-8 h-8 rounded-md shrink-0 place-items-center text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800">
+                    class="grid w-10 h-10 rounded-md shrink-0 place-items-center text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800">
                 <i class="text-xs fas fa-chevron-right" aria-hidden="true"></i>
                 <span class="sr-only">Show details</span>
             </button>
             <div class="min-w-0">
-                <p class="text-base font-semibold truncate text-neutral-900">
-                    {{ $tx->equipment->equipment_name ?? 'Deleted equipment' }}@if($tx->quantity > 1) <span class="text-neutral-600">×{{ $tx->quantity }}</span>@endif
-                    <x-admin.location-tag :location="$tx->location" class="ml-1" />
-                    <x-admin.replacement-links :item="$tx->equipment" class="ml-1" />
+                <p class="flex items-center min-w-0 gap-x-1.5">
+                    <span class="list-title" title="{{ ($tx->equipment->equipment_name ?? 'Deleted equipment').($tx->quantity > 1 ? ' ×'.$tx->quantity : '') }}">{{ $tx->equipment->equipment_name ?? 'Deleted equipment' }}@if($tx->quantity > 1) <span class="font-normal text-neutral-600">×{{ $tx->quantity }}</span>@endif</span>
+                    <x-admin.replacement-links :item="$tx->equipment" class="shrink-0" />
                 </p>
-                <p class="text-sm truncate text-neutral-600">{{ $tx->user->name ?? 'Deleted user' }}</p>
-                @if($tx->releasedList())
-                    <p class="text-sm text-neutral-700" data-released-units>
-                        Units released: <span class="font-mono">{{ implode(', ', $tx->releasedList()) }}</span>
-                    </p>
-                @endif
+                <p class="list-meta">
+                    <span class="list-clip" title="{{ $tx->user->name ?? 'Deleted user' }}">{{ $tx->user->name ?? 'Deleted user' }}</span>
+                    @if($tx->location)<span class="list-clip"><x-admin.location-tag :location="$tx->location" /></span>@endif
+                    @if($tx->releasedList())
+                        <span class="list-clip text-neutral-700" title="Units released: {{ implode(', ', $tx->releasedList()) }}" data-released-units>
+                            Units released: <span class="font-mono">{{ implode(', ', $tx->releasedList()) }}</span>
+                        </span>
+                    @endif
+                </p>
             </div>
         </div>
 
         <div class="min-w-0">
-            <p class="text-sm truncate text-neutral-700 tabular-nums">{{ $tx->dateRangeLabel() }}</p>
-            <p class="text-sm truncate {{ $tx->isOverdue() ? 'font-semibold text-danger-700' : 'text-neutral-600' }}">
-                {{ $isIssued ? 'Not expected back' : $tx->timingLabel() }}
-            </p>
+        <p class="text-sm list-clip text-neutral-700 tabular-nums" title="{{ $tx->dateRangeLabel() }}">{{ $tx->dateRangeLabel() }}</p>
+        <p class="min-w-0 list-meta">
+            <span class="whitespace-nowrap {{ $tx->isOverdue() ? 'font-semibold text-danger-700' : 'text-neutral-600' }}">{{ $isIssued ? 'Not expected back' : $tx->timingLabel() }}</span>
             @if($lastReminder)
-                <p class="text-xs truncate text-neutral-500" data-last-reminder>
-                    <i class="fa-regular fa-paper-plane mr-1 text-[10px]" aria-hidden="true"></i>
-                    Reminded {{ $lastReminder->send_date?->format('M j') }}@if($tx->reminders->count() > 1) · {{ $tx->reminders->count() }} sent @endif
-                </p>
+                <span class="list-clip text-neutral-600" data-last-reminder>
+                    <i class="mr-1 text-xs fa-regular fa-paper-plane" aria-hidden="true"></i>Reminded {{ $lastReminder->send_date?->format('M j') }}@if($tx->reminders->count() > 1) ({{ $tx->reminders->count() }} sent)@endif
+                </span>
             @elseif($tx->isOverdue())
-                <p class="text-xs truncate text-warning-700" data-last-reminder>
-                    <i class="fa-regular fa-paper-plane mr-1 text-[10px]" aria-hidden="true"></i>
-                    Not chased yet
-                </p>
+                <span class="list-clip text-warning-700" data-last-reminder>
+                    <i class="mr-1 text-xs fa-regular fa-paper-plane" aria-hidden="true"></i>Not chased yet
+                </span>
             @endif
+        </p>
         </div>
 
-        <div>
+        <div class="justify-self-end md:justify-self-start">
             <x-ui.status :label="$status" :tone="$tx->statusTone()" />
         </div>
 
-        <div class="flex items-center gap-2 md:justify-end">
+        <div class="flex items-center col-span-2 gap-2 md:col-span-1 md:justify-end">
             @if($isOpen)
                 <button type="button"
-                        class="grid w-10 h-10 border rounded-md place-items-center border-success-200 bg-success-50 text-success-700 hover:bg-success-100"
+                        class="row-btn border-success-200 bg-success-50 text-success-700 hover:bg-success-100 hover:text-success-700"
                         title="Check in" aria-label="Check in this borrow"
                         data-checkin-trigger
                         data-id="{{ $tx->id }}"
@@ -93,7 +93,7 @@
 
             @if($tx->user && ! $isIssued)
                 <button type="button"
-                        class="grid w-10 h-10 bg-white border rounded-md place-items-center border-neutral-300 text-neutral-700 hover:border-primary-300 hover:text-primary-700"
+                        class="row-btn"
                         title="Email borrower" aria-label="Email the borrower"
                         data-email-trigger data-id="{{ $tx->id }}" data-email="{{ $tx->user->email }}"
                         data-summary="{{ ($tx->equipment->equipment_name ?? 'Equipment').($tx->quantity > 1 ? ' ×'.$tx->quantity : '').' · '.($tx->user->name ?? 'Deleted user') }}"
@@ -106,7 +106,7 @@
 
             @if($isOpen)
                 <button type="button"
-                        class="grid w-10 h-10 bg-white border rounded-md place-items-center border-neutral-300 text-neutral-700 hover:border-primary-300 hover:text-primary-700"
+                        class="row-btn"
                         title="Edit borrow" aria-label="Edit this borrow"
                         data-loan-edit
                         data-id="{{ $tx->id }}"
@@ -126,7 +126,7 @@
 
             @unless($tx->isVoided())
                 <button type="button"
-                        class="grid w-10 h-10 bg-white border rounded-md place-items-center border-neutral-300 text-neutral-600 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700"
+                        class="row-btn text-neutral-600 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700"
                         title="Remove record" aria-label="Remove this borrow record"
                         data-remove-trigger data-dialog="remove-dialog"
                         data-title="Remove borrow #{{ $tx->id }}?"
@@ -149,19 +149,19 @@
     </div>
 
     <div id="loan-details-{{ $tx->id }}" hidden
-         class="grid gap-4 px-4 pb-4 sm:px-5 sm:pl-14 md:grid-cols-2 lg:grid-cols-4 bg-neutral-50/60">
+         class="grid gap-3 px-4 pb-3 sm:px-5 sm:pl-16 md:grid-cols-2 lg:grid-cols-4 bg-neutral-50/60">
         <div>
-            <p class="text-xs font-semibold tracking-wider uppercase text-neutral-600">Purpose</p>
+            <p class="text-sm font-semibold text-neutral-600">Purpose</p>
             <p class="mt-1 text-sm text-neutral-800 text-pretty">{{ $tx->purpose ?: 'Not stated' }}</p>
         </div>
         <div>
-            <p class="text-xs font-semibold tracking-wider uppercase text-neutral-600">Remarks</p>
+            <p class="text-sm font-semibold text-neutral-600">Remarks</p>
             <p class="mt-1 text-sm text-pretty {{ $tx->remarks ? 'text-neutral-800' : 'text-neutral-500' }}">
                 {{ $tx->remarks ?: 'None recorded' }}
             </p>
         </div>
         <div>
-            <p class="text-xs font-semibold tracking-wider uppercase text-neutral-600">Class schedule</p>
+            <p class="text-sm font-semibold text-neutral-600">Class schedule</p>
             <p class="mt-1 text-sm {{ $tx->classSchedule ? 'text-neutral-800' : 'text-neutral-500' }}">
                 @if($tx->classSchedule)
                     {{ $tx->classSchedule->subject_code }} · {{ $tx->classSchedule->schedule_time }} ·
@@ -172,7 +172,7 @@
             </p>
         </div>
         <div>
-            <p class="text-xs font-semibold tracking-wider uppercase text-neutral-600">
+            <p class="text-sm font-semibold text-neutral-600">
                 {{ $tx->isVoided() ? 'Voided' : ($isIssued ? 'Issued' : 'Returned') }}
             </p>
             <p class="mt-1 text-sm text-pretty {{ $tx->isVoided() || $log || $isIssued ? 'text-neutral-800' : 'text-neutral-500' }}">

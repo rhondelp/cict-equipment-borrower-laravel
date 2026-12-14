@@ -78,6 +78,70 @@
     cursor: not-allowed;
     transform: none;
   }
+
+  /* =========================================================
+     Compact lists (Prompt 41)
+
+     The one place list density lives: every admin list, the Reports
+     tables and the borrower dashboard lists use these classes, so a
+     change here moves them all. The rules are:
+     - 8px vertical row padding, 8 to 12px gaps;
+     - 16px main text, 14px meta;
+     - 40px buttons;
+     - a divider from the parent's divide-y, and a hover tint.
+     Density comes from fewer lines, not smaller type. Secondary facts sit
+     on one line joined by " · ", and long text is cut to one line with
+     the full value in title=. On a phone a row wraps to two lines.
+     ========================================================= */
+  .list-row {
+    @apply px-4 py-2 sm:px-5 gap-x-3 gap-y-1 transition-colors hover:bg-neutral-50;
+  }
+  .list-row:focus-within { @apply bg-neutral-50; }
+
+  /* This app's text-sm is 13px. Inside a list the floor for meta is 14px, so the
+     small text in a row (status, location tag, dates) is lifted here, in one place. */
+  .list-row .text-sm,
+  .report-table .text-sm { font-size: 14px; }
+
+  /* Tags beside a row's title never wrap; the title is what gets cut. */
+  .list-row [data-item-location] { @apply whitespace-nowrap; }
+
+  /* Column headings above a grid of .list-row. */
+  .list-head {
+    @apply px-4 py-2 sm:px-5 gap-x-3 text-[14px] font-semibold text-neutral-600 bg-neutral-50 border-b border-neutral-200;
+  }
+
+  /* The row's main value: one line, ellipsis. Put the full text in title=. */
+  .list-title { @apply min-w-0 truncate text-base font-semibold text-neutral-900; }
+
+  /* Secondary facts on one line, joined by a middle dot; wraps on a phone. */
+  .list-meta { @apply flex flex-wrap items-center min-w-0 text-[14px] text-neutral-600 md:flex-nowrap; }
+  /* On one line the long (.list-clip) items give way; short facts keep their width. */
+  .list-meta > * { @apply shrink-0; }
+  .list-meta > .list-clip { @apply shrink; }
+  .list-meta > :not(:first-child)::before {
+    content: '·';
+    @apply mx-1.5 text-neutral-400;
+  }
+
+  /* A long value inside a row or .list-meta: one line, ellipsis. */
+  .list-clip { @apply min-w-0 max-w-full truncate; }
+
+  /* The square 40px icon button in a row's actions. */
+  .row-btn {
+    @apply grid w-10 h-10 shrink-0 place-items-center rounded-md border border-neutral-300 bg-white text-neutral-700;
+    @apply hover:border-primary-300 hover:text-primary-700;
+    @apply disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-neutral-300 disabled:hover:text-neutral-700;
+  }
+
+  /* A text button in a row (Approve, Check in, Slip…): 40px high. */
+  .row-action {
+    @apply inline-flex min-h-[40px] items-center gap-2 rounded-md border border-neutral-300 bg-white px-3 py-2;
+    @apply text-[14px] font-semibold text-neutral-700 whitespace-nowrap hover:bg-neutral-50;
+  }
+
+  /* Cells of the Reports screen tables. */
+  .report-table :where(td, th) { @apply px-3 py-2; }
 }
 
 @layer utilities {

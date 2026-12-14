@@ -85,7 +85,7 @@ class EquipmentPageTest extends TestCase
     {
         $this->shelf();
 
-        $this->assertStringContainsString('text-sm text-right text-neutral-700 tabular-nums', $this->html());
+        $this->assertStringContainsString('text-sm md:text-right text-neutral-700 tabular-nums', $this->html());
     }
 
     /** The description frees a column by sitting under the name. */
